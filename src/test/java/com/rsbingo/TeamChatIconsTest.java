@@ -114,6 +114,88 @@ public class TeamChatIconsTest
 		assertEquals(TeamChatIcons.teamColour(1), TeamChatIcons.teamColour(9));
 	}
 
+	/** A one-team board over the given window. */
+	private static BoardModels.Board boardOver(String start, String end)
+	{
+		final BoardModels.Board b = new BoardModels.Board();
+		b.startDate = start;
+		b.endDate = end;
+		final BoardModels.TeamSummary t = new BoardModels.TeamSummary();
+		t.name = "The Dark Knights";
+		t.number = 4;
+		t.players = java.util.Arrays.asList("Hurt Dark", "nov 188");
+		b.teams = java.util.Arrays.asList(t);
+		return b;
+	}
+
+	/**
+	 * A mark says who around you is in the event with you, so it has nothing to say
+	 * before the event opens or after it closes. An event left selected in the panel
+	 * would otherwise go on marking people for as long as the client stayed open.
+	 */
+	@Test
+	public void nobodyIsMarkedOutsideTheEventWindow()
+	{
+		// Long finished.
+		assertTrue(TeamChatIcons.rosterOf(
+			boardOver("2020-01-01T00:00:00Z", "2020-01-08T00:00:00Z")).isEmpty());
+
+		// Not started.
+		assertTrue(TeamChatIcons.rosterOf(
+			boardOver("2099-01-01T00:00:00Z", "2099-01-08T00:00:00Z")).isEmpty());
+
+		// Under way: the roster is the players, keyed the way incoming names reduce.
+		final java.util.Map<String, String> live = TeamChatIcons.rosterOf(
+			boardOver("2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z"));
+		assertEquals(2, live.size());
+		assertEquals("The Dark Knights", live.get("hurt dark"));
+		assertEquals("The Dark Knights", live.get("nov 188"));
+
+		// No dates at all is an open window, not a shut one — the same reading the
+		// countdown and the submit box take.
+		assertEquals(2, TeamChatIcons.rosterOf(boardOver(null, null)).size());
+
+		assertTrue(TeamChatIcons.rosterOf(null).isEmpty());
+	}
+
+	/**
+	 * What we will strip has to span every team registered this session, not just
+	 * the event currently open.
+	 *
+	 * The chat holds lines marked for whatever event was open when they arrived.
+	 * Scoping this to the open event made those unrecognisable, so switching event
+	 * added a second mark beside the first and they stacked up across the backlog.
+	 */
+	@Test
+	public void strippingSpansEveryEventSeen()
+	{
+		// Ids handed out across two events; the index is an offset off the id.
+		final java.util.Map<String, Integer> idsAfterFirstEvent =
+			new java.util.LinkedHashMap<>();
+		idsAfterFirstEvent.put("The Dark Knights", 1);
+		idsAfterFirstEvent.put("Team Phuck Phade", 2);
+
+		final java.util.Set<Integer> first =
+			TeamChatIcons.ownIndices(idsAfterFirstEvent.values(), id -> id + 100);
+		assertEquals(new java.util.HashSet<>(java.util.Arrays.asList(101, 102)), first);
+
+		// Switching event registers more. The earlier ones must still be in the set.
+		final java.util.Map<String, Integer> afterSwitch =
+			new java.util.LinkedHashMap<>(idsAfterFirstEvent);
+		afterSwitch.put("Alpha", 3);
+		afterSwitch.put("Beta", 4);
+
+		final java.util.Set<Integer> second =
+			TeamChatIcons.ownIndices(afterSwitch.values(), id -> id + 100);
+		assertTrue("marks from the first event must still be strippable",
+			second.containsAll(first));
+		assertEquals(
+			new java.util.HashSet<>(java.util.Arrays.asList(101, 102, 103, 104)), second);
+
+		assertTrue(TeamChatIcons.ownIndices(
+			java.util.Collections.emptyList(), id -> id).isEmpty());
+	}
+
 	/**
 	 * Changing event has to take the previous event's marks off the lines already
 	 * in the chat — but only ours. The client's account-type and rank icons live

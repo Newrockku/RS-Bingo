@@ -83,8 +83,11 @@ public interface RsBingoConfig extends Config
 
 	@ConfigItem(
 		keyName = "overheadTeamIcons",
-		name = "Team icons above players",
-		description = "Draw a participant's team colour over their head in game.",
+		name = "Team marks above players",
+		description = "Draw a participant's team colour over their head in game, with "
+			+ "their name beside it in the same colour. The name is left to whatever "
+			+ "already draws one - RuneLite's Player Indicators, say - and only written "
+			+ "here when nothing else is writing it.",
 		position = 7
 	)
 	default boolean overheadTeamIcons()

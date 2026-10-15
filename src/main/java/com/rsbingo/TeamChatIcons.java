@@ -103,6 +103,10 @@ class TeamChatIcons
 	 *
 	 * Teams on an older event with no number fall back to name order, which is at
 	 * least stable, rather than to the order they arrived in.
+	 *
+	 * Who actually gets marked comes from {@link #rosterOf}, which is empty unless
+	 * the event is running. The teams below are registered either way, so the colours
+	 * are ready the moment it opens and the marks can still be lifted once it closes.
 	 */
 	boolean setRoster(BoardModels.Board board)
 	{
@@ -131,23 +135,7 @@ class TeamChatIcons
 		}
 		unnumbered.sort(String.CASE_INSENSITIVE_ORDER);
 
-		final Map<String, String> byPlayer = new LinkedHashMap<>();
-		for (BoardModels.TeamSummary team : board.teams)
-		{
-			if (team.name == null)
-			{
-				continue;
-			}
-			final String teamName = team.name.trim();
-			for (String player : team.players)
-			{
-				final String key = normalise(player);
-				if (!key.isEmpty())
-				{
-					byPlayer.put(key, teamName);
-				}
-			}
-		}
+		final Map<String, String> byPlayer = rosterOf(board);
 
 		synchronized (this)
 		{
@@ -168,10 +156,49 @@ class TeamChatIcons
 		return changed;
 	}
 
+	/**
+	 * Who to mark, as normalised name -> team, from a board response.
+	 *
+	 * Empty while the event is not running. A mark answers "who around me is in this
+	 * with me", which has no meaning before the event opens or after it has finished,
+	 * and an event left selected in the panel would otherwise keep marking people for
+	 * as long as the client stayed open.
+	 *
+	 * Emptying the roster rather than tearing the icons down is deliberate: the teams
+	 * stay registered, so {@link #stripOwnIcons} can still recognise and lift the
+	 * marks already sitting in the chat backlog. Dropping the registrations would
+	 * leave those stranded with nothing able to identify them.
+	 */
+	static Map<String, String> rosterOf(BoardModels.Board board)
+	{
+		if (board == null || !board.isRunning())
+		{
+			return Collections.emptyMap();
+		}
+
+		final Map<String, String> byPlayer = new LinkedHashMap<>();
+		for (BoardModels.TeamSummary team : board.teams)
+		{
+			if (team.name == null)
+			{
+				continue;
+			}
+			final String teamName = team.name.trim();
+			for (String player : team.players)
+			{
+				final String key = normalise(player);
+				if (!key.isEmpty())
+				{
+					byPlayer.put(key, teamName);
+				}
+			}
+		}
+		return byPlayer;
+	}
+
 	/** Registers what is missing and recolours what is not. */
 	private void applyColours()
 	{
-		final java.util.Set<Integer> indices = new java.util.HashSet<>();
 		for (Map.Entry<String, Integer> entry : teamOrder.entrySet())
 		{
 			final BufferedImage image = chatMark(entry.getValue());
@@ -187,9 +214,34 @@ class TeamChatIcons
 				// icon table for as long as the client runs.
 				chatIconManager.updateChatIcon(existing, image);
 			}
-			indices.add(chatIconManager.chatIconIndex(iconIds.get(entry.getKey())));
 		}
-		ourIndices = indices;
+
+		// Every team registered this session, not the ones on the event now open.
+		// These indices are how stripOwnIcons tells our marks from the client's, and
+		// the chat still holds lines marked for whatever was open when they arrived.
+		// Narrowing this to the current event left those unrecognisable, so switching
+		// event added a second mark beside the first instead of replacing it.
+		ourIndices = ownIndices(iconIds.values(), chatIconManager::chatIconIndex);
+	}
+
+	/**
+	 * The chat-icon indices behind a set of registration ids.
+	 *
+	 * Separated from the registering above so the span of what we will strip can be
+	 * pinned without a running client, that span being the thing that went wrong.
+	 */
+	static java.util.Set<Integer> ownIndices(
+		java.util.Collection<Integer> ids, java.util.function.IntUnaryOperator toIndex)
+	{
+		final java.util.Set<Integer> out = new java.util.HashSet<>();
+		for (Integer id : ids)
+		{
+			if (id != null)
+			{
+				out.add(toIndex.applyAsInt(id));
+			}
+		}
+		return out;
 	}
 
 	/** A message with this plugin's marks taken back out, leaving the client's alone. */
@@ -401,6 +453,27 @@ class TeamChatIcons
 				return null;
 			}
 			return overheads.computeIfAbsent(team, t -> mark(order, OVERHEAD_SIZE));
+		}
+	}
+
+	/**
+	 * The colour of a player's team, or null when they are not in the event.
+	 *
+	 * The same colour the badge is built from, so a name written in it reads as
+	 * belonging to the mark beside it rather than as a second, unrelated signal.
+	 */
+	Color overheadColour(String playerName)
+	{
+		final String team = players.get(normalise(stripTags(playerName == null ? "" : playerName)));
+		if (team == null)
+		{
+			return null;
+		}
+
+		synchronized (this)
+		{
+			final Integer order = teamOrder.get(team);
+			return order == null ? null : teamColour(order);
 		}
 	}
 

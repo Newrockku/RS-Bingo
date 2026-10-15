@@ -109,10 +109,22 @@ public class BoardModels
 			return "Hybrid".equals(format);
 		}
 
-		/** Submissions are only open between the start and end dates. */
-		public boolean submissionsOpen()
+		/**
+		 * Whether the event is under way: started, and not yet finished.
+		 *
+		 * Read live rather than stored, so an event that ends while the client is open
+		 * stops counting as running on the next board refresh without anything having
+		 * to notice the moment it happened.
+		 */
+		public boolean isRunning()
 		{
 			return Text.withinEventWindow(startDate, endDate, java.time.Instant.now());
+		}
+
+		/** Submissions are only open while the event is running. */
+		public boolean submissionsOpen()
+		{
+			return isRunning();
 		}
 
 		/** Why submissions are shut, or null when they are open. */
