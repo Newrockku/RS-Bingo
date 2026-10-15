@@ -534,6 +534,13 @@ public class RsBingoPlugin extends Plugin
 				{
 					panel.refreshCurrentTeam();
 				}
+				// The list too, not just the board. It used to be read once at start-up
+				// and on linking a token, so an event created on the site afterwards
+				// stayed missing from the dropdown until the plugin was switched off
+				// and on again — with nothing to suggest that was what it needed.
+				// setMyEvents leaves the dropdown alone when the list is unchanged,
+				// which it is on nearly every pass.
+				loadMyEvents();
 			},
 			period, period, TimeUnit.SECONDS);
 	}

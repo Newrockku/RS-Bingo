@@ -9,6 +9,8 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -956,6 +958,39 @@ class RsBingoPanel extends PluginPanel
 	}
 
 	/**
+	 * Whether the dropdown already holds exactly this list, in this order.
+	 *
+	 * Compares the label the dropdown actually draws, so a renamed event counts as a
+	 * change — the code alone would miss it and leave the old name on screen.
+	 */
+	private boolean sameEvents(BoardModels.EventList list)
+	{
+		final List<String> showing = new ArrayList<>();
+		for (int i = 0; i < eventBox.getItemCount(); i++)
+		{
+			showing.add(eventBox.getItemAt(i).toString());
+		}
+		return sameEventLabels(showing, list);
+	}
+
+	/** The comparison itself, free of Swing so it can be exercised directly. */
+	static boolean sameEventLabels(List<String> showing, BoardModels.EventList list)
+	{
+		if (list == null || list.events.size() != showing.size())
+		{
+			return false;
+		}
+		for (int i = 0; i < showing.size(); i++)
+		{
+			if (!showing.get(i).equals(list.events.get(i).toString()))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Offers the linked account's events in the panel's dropdown, selecting whichever
 	 * one is currently loaded. Hidden when the account has no events, rather than
 	 * showing an empty control.
@@ -964,6 +999,16 @@ class RsBingoPanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
+			// Rebuilt only when it would actually read differently. This is polled on
+			// the refresh cycle so a newly created event turns up on its own, and on
+			// almost every one of those the answer is the same list as last time —
+			// tearing the dropdown down regardless would shut it in the face of
+			// anyone who happened to have it open at the time.
+			if (sameEvents(list))
+			{
+				return;
+			}
+
 			populating = true;
 			eventBox.removeAllItems();
 
