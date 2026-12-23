@@ -8,8 +8,11 @@ import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,9 +35,9 @@ import okhttp3.Response;
  * The board re-renders on every refresh and every card switch, so the two things
  * that matter here are that a repaint never triggers a second fetch of the same
  * image, and that a board full of art can't grow without bound. Images are scaled
- * down at decode time to the largest size anything draws them at, which caps a
- * full cache near 15MB rather than the hundreds of megabytes the originals would
- * take.
+ * down at decode time to the largest size the caller draws them at, and the cache
+ * as a whole is held to {@link #MAX_BYTES} rather than the hundreds of megabytes
+ * the originals would take.
  */
 @Slf4j
 @Singleton
@@ -46,28 +49,40 @@ class TileImageCache
 	 * ~50px board cell. At 96 the detail view was handed art already reduced past the
 	 * size it needed and had no way to get it back.
 	 */
-	private static final int MAX_DIM = 176;
+	static final int MAX_DIM = 176;
 
 	/**
-	 * Lowered as MAX_DIM rose to keep the worst case in the same territory: 176px
-	 * ARGB is roughly 124KB an entry, so this caps the cache near 15MB for a board
-	 * with more distinct pictures than any real one has.
+	 * What collection-log icons are kept at. They draw at about 30px, and a log can
+	 * list hundreds of them; kept at MAX_DIM the big renders among them would cost
+	 * 124KB each for a picture never drawn above 30px.
 	 */
-	private static final int MAX_ENTRIES = 120;
+	static final int ICON_DIM = 64;
 
-	/** Access-ordered LRU. Synchronized: fetches complete on OkHttp's threads. */
-	private final Map<String, BufferedImage> cache = Collections.synchronizedMap(
-		new LinkedHashMap<String, BufferedImage>(32, 0.75f, true)
-		{
-			@Override
-			protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> eldest)
-			{
-				return size() > MAX_ENTRIES;
-			}
-		});
+	/**
+	 * The cache is bounded by memory rather than by entry count. A count was fine
+	 * while every entry was tile art of roughly one size, but a collection log adds
+	 * hundreds of small icons: at a 120-entry cap a 259-item log evicted itself on
+	 * every refresh and refetched most of its pictures each minute. 16MB is the old
+	 * worst case (120 entries of 176px ARGB) and holds a board plus a full log.
+	 */
+	static final long MAX_BYTES = 16L * 1024 * 1024;
 
-	/** In-flight and permanently-failed URLs: both stop repaints re-queueing work. */
-	private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
+	/** Access-ordered LRU, guarded by {@code this}: fetches complete on OkHttp's threads. */
+	private final LinkedHashMap<String, BufferedImage> cache = new LinkedHashMap<>(64, 0.75f, true);
+	private long cachedBytes;
+
+	/**
+	 * Who is waiting on each picture being fetched, by cache key and guarded by
+	 * {@code this}. The side panel and the pop-out ask for the same tile art at the same
+	 * moment, and one item can be on several tiles; the second to ask used to be dropped,
+	 * and drew nothing until the next refresh asked again.
+	 */
+	private final Map<String, List<Consumer<BufferedImage>>> waiting = new HashMap<>();
+
+	/**
+	 * URLs that permanently failed, so repaints stop asking. Recorded by URL, since a
+	 * picture that is missing is missing at every size.
+	 */
 	private final Set<String> failed = ConcurrentHashMap.newKeySet();
 
 	private final OkHttpClient httpClient;
@@ -85,20 +100,33 @@ class TileImageCache
 	 */
 	void get(String url, Consumer<BufferedImage> onLoad)
 	{
+		get(url, MAX_DIM, onLoad);
+	}
+
+	/**
+	 * @param maxDim the largest the caller will draw it. Kept per size, so a small
+	 *               icon and the detail view's larger copy of one picture do not
+	 *               evict or degrade each other.
+	 */
+	void get(String url, int maxDim, Consumer<BufferedImage> onLoad)
+	{
 		if (url == null || url.isEmpty() || failed.contains(url))
 		{
 			return;
 		}
 
-		final BufferedImage hit = cache.get(url);
+		final int dim = Math.max(1, Math.min(MAX_DIM, maxDim));
+		final String key = dim == MAX_DIM ? url : (dim + "|" + url);
+
+		final BufferedImage hit = cached(key);
 		if (hit != null)
 		{
 			onLoad.accept(hit);
 			return;
 		}
 
-		// A board of 100 cells paints repeatedly; only the first paint should fetch.
-		if (!inFlight.add(url))
+		// A board of 100 cells paints repeatedly; only the first to ask should fetch.
+		if (!joinQueue(key, onLoad))
 		{
 			return;
 		}
@@ -106,8 +134,8 @@ class TileImageCache
 		final HttpUrl parsed = HttpUrl.parse(url);
 		if (parsed == null)
 		{
-			inFlight.remove(url);
 			failed.add(url);
+			leaveQueue(key);
 			return;
 		}
 
@@ -116,7 +144,7 @@ class TileImageCache
 			@Override
 			public void onFailure(Call call, IOException e)
 			{
-				inFlight.remove(url);
+				leaveQueue(key);
 				log.debug("rs-bingo tile image failed: {}", url, e);
 			}
 
@@ -132,15 +160,18 @@ class TileImageCache
 						return;
 					}
 
-					final BufferedImage decoded = decodeScaled(res.body().byteStream());
+					final BufferedImage decoded = decodeScaled(res.body().byteStream(), dim);
 					if (decoded == null)
 					{
 						failed.add(url);
 						return;
 					}
 
-					cache.put(url, decoded);
-					SwingUtilities.invokeLater(() -> onLoad.accept(decoded));
+					store(key, decoded);
+					for (Consumer<BufferedImage> waiter : leaveQueue(key))
+					{
+						SwingUtilities.invokeLater(() -> waiter.accept(decoded));
+					}
 				}
 				catch (IOException e)
 				{
@@ -148,13 +179,74 @@ class TileImageCache
 				}
 				finally
 				{
-					inFlight.remove(url);
+					leaveQueue(key);
 				}
 			}
 		});
 	}
 
-	private static BufferedImage decodeScaled(InputStream in) throws IOException
+	/** @return whether this is the first to ask, and so the one that has to fetch it. */
+	synchronized boolean joinQueue(String key, Consumer<BufferedImage> onLoad)
+	{
+		final boolean first = !waiting.containsKey(key);
+		waiting.computeIfAbsent(key, k -> new ArrayList<>()).add(onLoad);
+		return first;
+	}
+
+	/** Ends the wait for a picture, however it went, and hands back whoever was waiting. */
+	synchronized List<Consumer<BufferedImage>> leaveQueue(String key)
+	{
+		final List<Consumer<BufferedImage>> waiters = waiting.remove(key);
+		return waiters == null ? Collections.emptyList() : waiters;
+	}
+
+	synchronized BufferedImage cached(String key)
+	{
+		return cache.get(key);
+	}
+
+	/** Adds an image, then drops the least recently used until the cache fits again. */
+	synchronized void store(String key, BufferedImage image)
+	{
+		final BufferedImage previous = cache.put(key, image);
+		if (previous != null)
+		{
+			cachedBytes -= weigh(previous);
+		}
+		cachedBytes += weigh(image);
+
+		final java.util.Iterator<Map.Entry<String, BufferedImage>> eldest = cache.entrySet().iterator();
+		// Never evict the one just added, even if it alone is over budget: whoever
+		// asked for it is about to draw it.
+		while (cachedBytes > MAX_BYTES && cache.size() > 1 && eldest.hasNext())
+		{
+			final Map.Entry<String, BufferedImage> e = eldest.next();
+			if (e.getKey().equals(key))
+			{
+				continue;
+			}
+			cachedBytes -= weigh(e.getValue());
+			eldest.remove();
+		}
+	}
+
+	synchronized long cachedBytes()
+	{
+		return cachedBytes;
+	}
+
+	synchronized int cachedCount()
+	{
+		return cache.size();
+	}
+
+	/** What a decoded image holds in memory: four bytes a pixel, however it was stored. */
+	static long weigh(BufferedImage image)
+	{
+		return (long) image.getWidth() * image.getHeight() * 4;
+	}
+
+	private static BufferedImage decodeScaled(InputStream in, int maxDim) throws IOException
 	{
 		final BufferedImage src = ImageIO.read(in);
 		if (src == null)
@@ -168,12 +260,12 @@ class TileImageCache
 		{
 			return null;
 		}
-		if (w <= MAX_DIM && h <= MAX_DIM)
+		if (w <= maxDim && h <= maxDim)
 		{
 			return src;
 		}
 
-		final double scale = Math.min(MAX_DIM / (double) w, MAX_DIM / (double) h);
+		final double scale = Math.min(maxDim / (double) w, maxDim / (double) h);
 		final int tw = Math.max(1, (int) Math.round(w * scale));
 		final int th = Math.max(1, (int) Math.round(h * scale));
 

@@ -38,7 +38,11 @@ never opens a window.
 | `-Pevent=` | *(required)* | Event code to load. |
 | `-Purl=` | `https://rs-bingo.com` | Site to read from, e.g. `http://localhost/bingotest`. |
 | `-Pteam=` | top of the table | Team to show. |
-| `-Ptile=` | `0` | Which tile to open for `tile.png`, by board order. |
+| `-Ptile=` | `0` | Which tile to open for `tile.png`, by board order. `-1` for none. |
+| `-Pclog=` | `-1` | Which collection-log item to open for `clog.png`, by list order. |
+| `-Pheight=` | `1000` | Frame height. A collection log runs to thousands of pixels; only what fits is drawn. |
+| `-Ppopout=` | *(none)* | Also render the pop-out window at this size, e.g. `1400x1000`, to `popout.png`. With `-Pclog`, that item is hovered and opened in it too (`popout_item.png`). |
+| `-Pplayer=` | *(none)* | Character to treat as logged in, so the submit controls show. |
 | `-Pimages=` | `true` | `false` renders the no-artwork fallback. |
 | `-Pout=` | `build/preview` | Where to write the PNGs. |
 
@@ -95,7 +99,41 @@ plugin_board.php?eventId=NSM930&team=...&tile=3            -> plus tile 3's play
 plugin_themes.php                                          -> the site's colour themes
 plugin_events.php   (X-Bingo-Token)                        -> the linked account's events
 submit_item.php     (source=plugin)                        -> file a submission
+submit_item.php     (source=plugin, clogItemId=...)        -> file a collection-log item
 ```
+
+A team's board also carries a `clog` block on Showdown events with a collection
+log, built by `pb_clog()` in plugin_board.php:
+
+```json
+"clog": {
+  "itemsDone": 3, "itemsTotal": 259, "setsDone": 0,
+  "itemPts": 5, "setPts": 0, "total": 5,
+  "groups": [
+    { "id": "cg_…", "name": "CoX", "solo": false, "bonus": 3, "side": "auto",
+      "done": 3, "complete": false,
+      "items": [ { "id": "ci_…", "name": "Kodai", "pts": 3,
+                   "img": "events/ZJMJ67LZUD/images/Kodai_insignia.png",
+                   "status": "obtained", "player": "Ironrockku" } ] }
+  ]
+}
+```
+
+A group's `side` is `top`, `bottom`, `left` or `right` when the organiser pinned
+it there in the tile editor, and `auto` otherwise. Only the pop-out reads it; a
+server that leaves it out gets every group placed automatically.
+
+Item `status` is `obtained`, `pending`, or absent. It comes from
+`sc_computeClogProgress()`, the same function the team's points come from. The
+block is left out while tiles are hidden, because game.html withholds the log
+along with them. `BoardParsingTest`'s sibling `ClogTest` pins this shape against a
+real captured response.
+
+**`points.clogPts` means two different things.** In game.html's tooltip it is
+the hiscores per-slot bonus alone, and log items and sets are added beside it. In
+the server's breakdown it is the log's *whole* contribution, slots plus items plus
+sets. The plugin reads the server, so `Points.clogSlotPts()` takes items and sets
+back out before printing "Log slots". Otherwise the item points would show twice.
 
 ## Linking an account (optional)
 
@@ -138,6 +176,11 @@ board fetch it was already making, so a refresh stays one request either way:
 | Board with a tile open | ~15KB |
 | Breakdowns for every tile (rejected) | ~40KB |
 | Raw event file | ~616KB |
+
+A collection log is the exception that stays in every team fetch: the panel lists
+it under the board, so it is drawn on every refresh. On ZJMJ67LZUD (259 items) it
+adds ~35KB, about 6KB gzipped, which the site already applies. Untouched items
+carry no `status` or `player` fields, and on a log that size that is most of it.
 
 ## Notes on the UI
 
@@ -189,7 +232,99 @@ Three things are load-bearing and easy to undo by accident:
 
 A refresh landing while a tile is open updates that tile in place rather than
 returning to the grid — at the default 60s interval, the alternative is being
-thrown out of whatever you were reading.
+thrown out of whatever you were reading. An open collection-log item works the same
+way, keyed by item id.
+
+### The collection log
+
+On the website a Showdown event's collection log surrounds the board
+(`BingoUtils.clogFrameLayout()`). The panel lists it **under** the board instead.
+That frame needs its cells at 30px or more (`CLOG_MIN_CELL_PX`), and at 225px they
+would be about 7px. The site makes the same call and switches to its
+`.clog-stack` list on narrow screens. `drawClogStack()` is what the panel follows:
+one card per group with its tally, then every single item pooled into one "Other
+items" card.
+
+- **Cells are six to a row** (`ClogCell.COLS`), which keeps them near 30px, about
+  an inventory sprite's own size. Sprites are drawn nearest-neighbour when
+  enlarged, so they stay pixel art. Large renders are smoothed going down.
+- **The heading folds the list.** A 259-item log is about 3,300px tall and would
+  otherwise push the standings out of reach. While folded, the cards are not built
+  at all.
+- **Item view** (`ClogItemPanel`) follows game.html's collection-log modal. It
+  holds the item's id from the click until a board shows that item as submitted,
+  so neither a mid-upload refresh nor the gap before the board catches up can offer
+  the same item twice.
+
+### The pop-out board
+
+"Open full board" opens `BoardWindow`, a plain `JFrame`. It holds no board state
+of its own. The panel hands it every board it draws (`showBoard`), so the two
+always agree, and it submits through the panel's `Submitter`, which is what knows
+whether you're on the team being viewed. It is disposed on plugin shutdown and when
+the event code is cleared. Its size and position are remembered for the session
+only.
+
+The window is drawn to look like game.html's board, not like the panel. The panel
+grid (`TileCell`) is built for 50px cells; the window has room for the site's own
+tile, so it draws that instead.
+
+- **`SiteTile`** is one tile, in the one frame game.html now gives every tile
+  (`.uim-tile`): name bar across the top with the points box at its end, the body
+  under it, and down the right a status box over a bar that fills from the bottom.
+  Showdown tiles put the tier in the status box and stand the percentage and score
+  on end in the bar. Item tiles show their count there, XP tiles their percentage.
+  Sizes are the site's, as fractions of the tile's width (the site uses `cqw`
+  units), so a tile looks the same at any window size. Hidden tiles get the padlock,
+  and region borders sit just inside the tile.
+- **`TileFace`** is a port of the site's js/tile-face.js and css/tile-face.css: the
+  strip of item slots under an item tile's art, or filling the tile when it has none.
+  The same item wanted several times is one slot with a count, a set shares a tray,
+  and "or" goes between sets that are alternatives, which it reads from the "OR "
+  plugin_board.php puts on their headings. `TileFaceTest` checks where every slot
+  lands against the site's own page, measured in a browser and saved in
+  `tile_face_layouts.json`. If the site's tile changes, measure it again and update
+  the port until the test passes.
+- **Item icons** come from `images/items/<name>.png`, the site's own copies.
+  `TileFace.iconPath()` has to name them exactly as `ii_slug()` in the site's
+  item_icon_lib.php does. An item with no icon shows its name, or its initials where
+  the slot is too small. Hovering a slot names the item and says where it stands.
+- **The window uses a plain sans-serif font** (`Brand.site()`), standing in for
+  the site's Inter. The RuneScape pixel fonts only come in a few sizes, and at
+  the site's proportions they came out blurry and too small to read on the bars.
+  The panel still uses the RuneScape fonts.
+- **Earned points on Showdown tiles are the server's `earned`**, sent on each
+  Showdown tile. plugin_board.php reads it off the row for that square in
+  `points.tiles`, the breakdown the team's total is summed from, so the figures
+  always add up to "Tile pts". Rows carry `pos` because their labels are tile
+  titles, and two tiles can share a title. A tile without tags shows 0, as
+  game.html shows it, and a server too old to send `earned` leaves the box blank.
+  On every other board the box shows what the tile is worth from the start, finished
+  or not, so `earned` is not sent there.
+- **"Completed" counts what the site counts**: on a Showdown board a tile with
+  tiers is done when it is maxed, otherwise when it is marked done
+  (`BoardTile.completeOn()`). Completed tiles get the gold border
+  (`--border-completed`).
+- **The header** follows the site's: the event name, then a band with the team
+  name and roster on the left and Points, Completed and Coll. Log on the right.
+- **`FramedBoard`** draws the board with the log around it. It positions its
+  children by hand, tiles by `pos` and log cells on a fractional cell grid. One
+  cell's pixel size is whatever fits the whole arrangement in the window. Tile
+  gaps follow the site's (`clamp(3px, 6.25% of a cell, 10px)`). Group backings
+  ("plates") are painted under the items, one piece per cell, edged only where they
+  face out of the group.
+- **Hover zooms, as on the site**: a tile grows by 5%, a log item by 12%, and is
+  brought to the front. That needs `isOptimizedDrawingEnabled()` to return false,
+  or Swing paints overlapping children in the wrong order. A hovered log item gets
+  the site's label above it (item, group, `done/total`) in place of a tooltip.
+- **`ClogFrameLayout`** is a step-for-step port of `clogFrameLayout()` and
+  `clogPlanBand()` from the site's bingo-utils.js. `ClogFrameLayoutTest` checks it
+  against the site's own output, saved in `clog_frame_layouts.json`. If the site's
+  layout changes, regenerate that fixture by running the new bingo-utils.js over
+  the same logs, and update the port until the test passes again.
+- **A tile opened in the window** gets its per-player breakdown the same way as in
+  the panel. `loadTeam()` asks for the panel's open tile, or failing that the
+  window's.
 
 ## How the Plugin Hub builds this
 
@@ -281,7 +416,14 @@ those tiles are blank exactly as they were before, rather than the board failing
 ## A note on image weight
 
 Tile art is served at full resolution — one tile on `NSM930` is 2.4MB, and the
-16-tile board totals 6.6MB. The plugin decodes each image down to 96px and caches
-it, and RuneLite's shared `OkHttpClient` has a disk cache, so this is a one-off
-per player rather than per session. It is still worth serving thumbnails from the
-site if boards get much larger; the plugin never draws above 96px.
+16-tile board totals 6.6MB. The plugin decodes each image down to the size its
+caller draws it at and caches it: 176px for tile art and the detail views, 64px for
+collection-log icons. RuneLite's shared `OkHttpClient` has a disk cache, so this
+is a one-off per player rather than per session. It is still worth serving
+thumbnails from the site if boards get much larger.
+
+The in-memory cache is bounded by **bytes** (`TileImageCache.MAX_BYTES`, 16MB),
+not by entry count. It used to hold 120 entries, which suited a board of tile art
+but not a 259-item log. That log evicted itself on every refresh and refetched most
+of its pictures each minute. A 7x7 board plus 300 icons now fits with room to
+spare, which `TileImageCacheTest` pins.

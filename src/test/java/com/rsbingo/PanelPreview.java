@@ -116,11 +116,13 @@ public class PanelPreview
 		}
 
 		final RsBingoPanel[] holder = new RsBingoPanel[1];
+		// The latest board drawn, for the pop-out render.
+		final AtomicReference<BoardModels.Board> latest = new AtomicReference<>();
 		// The client always passes RsBingoConfig.SITE_URL here; this harness is the one
 		// caller that passes anything else, so a local copy of the site can be rendered.
 		SwingUtilities.invokeAndWait(() -> holder[0] = new RsBingoPanel(
 			api, images, config, url, () -> { }, t -> { }, t -> { }, e -> { },
-			b -> { }, onFrame -> { }));
+			latest::set, onFrame -> { }));
 		final RsBingoPanel panel = holder[0];
 
 		// There is no game client here, so the logged-in character has to be supplied
@@ -156,8 +158,11 @@ public class PanelPreview
 			// Width is overridable so the panel can be rendered at sidebar widths other
 			// than the 225 the plugin assumes — which is where layout that is pinned to
 			// a constant rather than to the width it is given shows up.
+			// Height too: a collection log runs to thousands of pixels, and only what
+			// fits in the frame is drawn.
 			frame.setSize(Integer.parseInt(property("rs.width",
-				String.valueOf(RsBingoPanel.PANEL_WIDTH))), HEIGHT);
+				String.valueOf(RsBingoPanel.PANEL_WIDTH))),
+				Integer.parseInt(property("rs.height", String.valueOf(HEIGHT))));
 			frame.addNotify();
 			frame.validate();
 		});
@@ -179,6 +184,57 @@ public class PanelPreview
 		Thread.sleep(showImages ? 2500 : 250);
 
 		write(frame, panel, new File(out, "board.png"));
+
+		// The pop-out window at a given size, e.g. -Ppopout=1400x1000. Built here rather
+		// than through the panel's button so it is never shown on screen; with -Pclog,
+		// that item is hovered and opened in it as well.
+		final String popoutSize = property("rs.popout", "");
+		if (!popoutSize.isEmpty() && latest.get() != null)
+		{
+			final String[] wh = popoutSize.toLowerCase().split("x");
+			final BoardWindow[] window = new BoardWindow[1];
+			SwingUtilities.invokeAndWait(() ->
+			{
+				window[0] = new BoardWindow(images, config, url, new NoSubmit(), () -> { });
+				window[0].setUndecorated(true);
+				window[0].setSize(Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));
+				window[0].addNotify();
+				window[0].showBoard(latest.get());
+				window[0].validate();
+			});
+			Thread.sleep(showImages ? 3000 : 250);
+			write(window[0], window[0].getContentPane(), new File(out, "popout.png"));
+
+			final int popIndex = Integer.parseInt(property("rs.clog", "-1"));
+			final List<ClogCell> popCells = find(window[0].getContentPane(), ClogCell.class);
+			if (popIndex >= 0 && popIndex < popCells.size())
+			{
+				final ClogCell cell = popCells.get(popIndex);
+				SwingUtilities.invokeAndWait(() ->
+				{
+					cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_ENTERED,
+						System.currentTimeMillis(), 0, 5, 5, 0, false));
+					cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_CLICKED,
+						System.currentTimeMillis(), 0, 5, 5, 1, false));
+				});
+				Thread.sleep(showImages ? 1500 : 250);
+				write(window[0], window[0].getContentPane(), new File(out, "popout_item.png"));
+			}
+			SwingUtilities.invokeAndWait(window[0]::dispose);
+		}
+
+		// Collection-log item view, by the item's place in the list under the board.
+		// Taken before the tile, which would otherwise leave its card showing.
+		final int clogIndex = Integer.parseInt(property("rs.clog", "-1"));
+		final List<ClogCell> clogCells = find(panel, ClogCell.class);
+		if (clogIndex >= 0 && clogIndex < clogCells.size())
+		{
+			final ClogCell cell = clogCells.get(clogIndex);
+			SwingUtilities.invokeAndWait(() -> cell.dispatchEvent(new MouseEvent(
+				cell, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 5, 5, 1, false)));
+			Thread.sleep(showImages ? 1500 : 250);
+			write(frame, panel, new File(out, "clog.png"));
+		}
 
 		final List<TileCell> cells = tileCells(panel);
 		if (tileIndex >= 0 && tileIndex < cells.size())
@@ -231,28 +287,62 @@ public class PanelPreview
 
 	private static List<TileCell> tileCells(RsBingoPanel panel)
 	{
-		final List<TileCell> found = new ArrayList<>();
-		collect(panel, found);
+		return find(panel, TileCell.class);
+	}
+
+	private static <T extends Component> List<T> find(Component root, Class<T> type)
+	{
+		final List<T> found = new ArrayList<>();
+		collect(root, type, found);
 		return found;
 	}
 
-	private static void collect(Component c, List<TileCell> found)
+	private static <T extends Component> void collect(Component c, Class<T> type, List<T> found)
 	{
-		if (c instanceof TileCell)
+		if (type.isInstance(c))
 		{
-			found.add((TileCell) c);
+			found.add(type.cast(c));
 			return;
 		}
 		if (c instanceof Container)
 		{
 			for (Component child : ((Container) c).getComponents())
 			{
-				collect(child, found);
+				collect(child, type, found);
 			}
 		}
 	}
 
-	private static void write(JFrame frame, RsBingoPanel panel, File file) throws Exception
+	/** The pop-out's submit controls stay hidden: there is no game here to screenshot. */
+	private static class NoSubmit implements TileDetailPanel.Submitter
+	{
+		@Override
+		public String submittingAs()
+		{
+			return null;
+		}
+
+		@Override
+		public boolean canSubmit()
+		{
+			return false;
+		}
+
+		@Override
+		public void submit(BoardModels.BoardTile tile, BoardModels.SubmitOption option,
+						   java.util.function.Consumer<String> onStatus)
+		{
+		}
+
+		@Override
+		public void submitClog(BoardModels.ClogItem item, BoardModels.ClogGroup group,
+							   java.util.function.Consumer<String> onStatus,
+							   java.util.function.Consumer<Boolean> onDone)
+		{
+		}
+	}
+
+	private static void write(JFrame frame, Component panel, File file) throws Exception
 	{
 		// The panel calls revalidate() as content arrives, but that only queues a
 		// layout pass — and nothing pumps that queue for a frame that is never shown,

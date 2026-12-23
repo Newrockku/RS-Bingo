@@ -33,6 +33,26 @@ Across the top: your event, the colour theme, and the team you're viewing. Below
 the corner either what it's worth (`10p`) or — on Showdown events — the tier reached
 (`T3`). A gold border means finished. Hover for a summary, click for the full view.
 
+**Collection Log.** On Showdown events with a collection log, the items sit right
+under the board, grouped by boss or raid, with each group's tally (`3/10`). Items
+your team doesn't have yet are greyed out, like the in-game log. A dashed border and
+a `?` mean someone has sent proof and it's waiting on a reviewer. Obtained items are
+in full colour, and a finished group gets a gold border. Single items not tied to a
+boss are listed together under **Other items**. Click the heading to fold the log
+away when you want the standings.
+
+(On the website the log wraps around the board. A sidebar is too narrow for that,
+so it's listed underneath, the same way the site shows it on a phone.)
+
+**Open full board.** Opens the board in a window of its own, at whatever size you
+make it. Drag it to a second monitor or maximise it. Tiles look as they do on the
+website: each item is an icon that lights up once it's approved, with a dashed edge
+while it waits for review. Hover one to see its name. The collection log is laid out
+around the board exactly as the website lays it out, and hovering an item outlines
+its whole group. Click a tile or an item to open it in the column on the right. You
+can submit from there too. The window shows the same team as the panel and updates
+with it.
+
 **Standings.** Every team, ranked, with the one you're viewing highlighted.
 
 **Team.** Who is on that team, with your own character marked **(you)**.
@@ -58,11 +78,21 @@ Click any tile:
   Whoever submitted an item is named beside it.
 - **XP tiles** show the team's total against the goal, and who contributed.
 
+## Reading a collection-log item
+
+Click any item in the log to see its picture, what it's worth, and who on your team
+got it. Below that is the rest of its group with the current item outlined, and what
+finishing the group pays (`Complete the set for +3 pts`). Click another item in the
+group to move to it.
+
 ## Submitting a drop
 
 Open the tile, pick the item in the **Submit** box, and press **Take screenshot &
 submit**. Your game window is captured, stamped with the event name, your character
 and the event codeword, and uploaded for review. The item turns to `?` immediately.
+
+A collection-log item works the same way: open the item and press **Take screenshot
+& submit**. There's nothing to pick, because the item is the submission.
 
 Nothing counts until an organiser approves it.
 
@@ -70,7 +100,7 @@ The Submit box only appears when **all** of these hold:
 
 - the character you're logged in as is on the team you're viewing
 - the event has started and has not ended
-- the tile isn't already complete
+- the tile isn't already complete (tiles only)
 - the item isn't already approved or awaiting review
 
 If you can't see it, one of those is the reason.
@@ -95,7 +125,7 @@ Screenshots are never taken or sent unless you press the submit button.
 
 ## Troubleshooting
 
-**The Submit box isn't showing.** Check the four conditions above. Most often the
+**The Submit box isn't showing.** Check the conditions above. Most often the
 character you're logged in as isn't on the team being viewed, or the event hasn't
 started yet.
 

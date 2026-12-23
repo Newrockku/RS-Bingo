@@ -1,0 +1,274 @@
+{
+  "eventId": "ZJMJ67LZUD",
+  "name": "New Showdown Test",
+  "format": "Showdown",
+  "cols": 4,
+  "rows": 4,
+  "numTiers": 5,
+  "regions": [],
+  "startDate": "2026-11-03T04:28:00.000Z",
+  "endDate": "2027-12-10T04:28:00.000Z",
+  "teams": [
+    {
+      "name": "T1",
+      "number": 1,
+      "points": 11,
+      "players": [
+        "Noc7ua"
+      ]
+    },
+    {
+      "name": "T2",
+      "number": 2,
+      "points": 0,
+      "players": [
+        "NewrockkuOS"
+      ]
+    },
+    {
+      "name": "T3",
+      "number": 3,
+      "points": 0,
+      "players": [
+        "Ironrockku"
+      ]
+    },
+    {
+      "name": "Team 4",
+      "number": 4,
+      "points": 0,
+      "players": [
+        "Panasax"
+      ]
+    },
+    {
+      "name": "Team 5",
+      "number": 5,
+      "points": 0,
+      "players": []
+    }
+  ],
+  "codeword": null,
+  "team": "T1",
+  "board": [
+    {
+      "pos": 1,
+      "empty": true
+    },
+    {
+      "pos": 2,
+      "empty": true
+    }
+  ],
+  "hiddenTiles": false,
+  "tilesReleaseAt": null,
+  "points": {
+    "isShowdown": true,
+    "tilePts": 0,
+    "rowPts": 0,
+    "colPts": 0,
+    "diagPts": 0,
+    "clogPts": 11,
+    "clogItemPts": 9,
+    "clogSetPts": 2,
+    "clogItemsDone": 7,
+    "clogItemsTotal": 19,
+    "clogSetsDone": 1,
+    "rows": 0,
+    "cols": 0,
+    "diags": 0,
+    "tiles": [],
+    "flatPts": 0,
+    "roguelite": null,
+    "total": 11
+  },
+  "clog": {
+    "itemsDone": 7,
+    "itemsTotal": 19,
+    "setsDone": 1,
+    "itemPts": 9,
+    "setPts": 2,
+    "total": 11,
+    "groups": [
+      {
+        "id": "cg_mvmyvac95k2nw",
+        "name": "CoX",
+        "solo": false,
+        "bonus": 3,
+        "done": 3,
+        "complete": false,
+        "items": [
+          {
+            "id": "ci_mvmyvac9pyvnc",
+            "name": "Tbow",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Twisted_bow.png"
+          },
+          {
+            "id": "ci_mvmyvm43s9v77",
+            "name": "Buckler",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Twisted_buckler.png"
+          },
+          {
+            "id": "ci_mvmyvso73z2kx",
+            "name": "DHCB",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Dragon_hunter_crossbow.png"
+          },
+          {
+            "id": "ci_mvmyvysp0ji1s",
+            "name": "Anc Hat",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Ancestral_hat.png",
+            "status": "obtained",
+            "player": "Ironrockku"
+          },
+          {
+            "id": "ci_mvmyw3n9tla2f",
+            "name": "Anc Top",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Ancestral_robe_top.png"
+          },
+          {
+            "id": "ci_mvmyw64jcybfs",
+            "name": "Anc bottom",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Ancestral_robe_bottom.png"
+          },
+          {
+            "id": "ci_mvmywfuovwoqm",
+            "name": "Dihns",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Dinh_s_bulwark.png"
+          },
+          {
+            "id": "ci_mvmywnqqcy9bq",
+            "name": "Dragon Claws",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Dragon_claws.png",
+            "status": "obtained",
+            "player": "Ironrockku"
+          },
+          {
+            "id": "ci_mvmywssf7tcxb",
+            "name": "Elder",
+            "pts": 3,
+            "img": "events/ZJMJ67LZUD/images/Elder_maul.png"
+          },
+          {
+            "id": "ci_mvmywxgiwfh3e",
+            "name": "Kodai",
+            "pts": 3,
+            "img": "events/ZJMJ67LZUD/images/Kodai_insignia.png",
+            "status": "obtained",
+            "player": "Ironrockku"
+          }
+        ]
+      },
+      {
+        "id": "cg_mvmyzglgountl",
+        "name": "DK's",
+        "solo": false,
+        "bonus": 2,
+        "done": 4,
+        "complete": true,
+        "items": [
+          {
+            "id": "ci_mvmyzglgnoclq",
+            "name": "Archers",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Archers_ring.png",
+            "status": "obtained",
+            "player": "Noc7ua"
+          },
+          {
+            "id": "ci_mvmyzow8qdhqb",
+            "name": "Berserker",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Berserker_ring.png",
+            "status": "obtained",
+            "player": "Noc7ua"
+          },
+          {
+            "id": "ci_mvmyzrq98cehd",
+            "name": "Warrior",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Warrior_ring.png",
+            "status": "obtained",
+            "player": "Noc7ua"
+          },
+          {
+            "id": "ci_mvmyztipj38cm",
+            "name": "Seers",
+            "pts": 1,
+            "img": "events/ZJMJ67LZUD/images/Seers_ring.png",
+            "status": "obtained",
+            "player": "Noc7ua"
+          }
+        ]
+      },
+      {
+        "id": "cg_mvmz7y46ds5ph",
+        "name": "",
+        "solo": true,
+        "bonus": 0,
+        "done": 0,
+        "complete": false,
+        "items": [
+          {
+            "id": "ci_mvmz7y46nglgp",
+            "name": "a",
+            "pts": 0
+          }
+        ]
+      },
+      {
+        "id": "cg_z200_028",
+        "name": "",
+        "solo": true,
+        "bonus": 0,
+        "done": 0,
+        "complete": false,
+        "items": [
+          {
+            "id": "ci_z200_029",
+            "name": "Dragon warhammer",
+            "pts": 3,
+            "img": "events/ZJMJ67LZUD/images/Dragon_warhammer.png"
+          }
+        ]
+      },
+      {
+        "id": "cg_z200_054",
+        "name": "Zulrah",
+        "solo": false,
+        "bonus": 3,
+        "done": 0,
+        "complete": false,
+        "items": [
+          {
+            "id": "ci_z200_055",
+            "name": "Tanzanite fang",
+            "pts": 2,
+            "img": "events/ZJMJ67LZUD/images/Tanzanite_fang.png",
+            "status": "pending",
+            "player": "Noc7ua"
+          },
+          {
+            "id": "ci_z200_056",
+            "name": "Magic fang",
+            "pts": 2,
+            "img": "events/ZJMJ67LZUD/images/Magic_fang.png"
+          },
+          {
+            "id": "ci_z200_057",
+            "name": "Serpentine visage",
+            "pts": 2,
+            "img": "events/ZJMJ67LZUD/images/Serpentine_visage.png"
+          }
+        ]
+      }
+    ]
+  }
+}

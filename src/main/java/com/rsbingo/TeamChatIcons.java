@@ -493,6 +493,20 @@ class TeamChatIcons
 		return name == null ? "" : name.replace(' ', ' ').trim().toLowerCase();
 	}
 
+	/**
+	 * Whether two spellings name the same character, by {@link #normalise}'s rule.
+	 *
+	 * For the panel's checks against the logged-in character. It used to compare the
+	 * client's name with equalsIgnoreCase, which never matched anyone with a space in
+	 * their name: they got no submit controls, no "(you)" in the roster, and their
+	 * own team was not picked for them.
+	 */
+	static boolean sameName(String a, String b)
+	{
+		final String key = normalise(a);
+		return !key.isEmpty() && key.equals(normalise(b));
+	}
+
 	private static BufferedImage swatch(Color colour)
 	{
 		return swatch(colour, SIZE);

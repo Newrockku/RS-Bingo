@@ -67,6 +67,15 @@ class TileDetailPanel extends JPanel
 		boolean canSubmit();
 
 		void submit(BoardModels.BoardTile tile, BoardModels.SubmitOption option, Consumer<String> onStatus);
+
+		/**
+		 * Files a collection-log item, which goes by its id alone rather than a tile.
+		 *
+		 * @param onDone told once, on the EDT, whether the item was filed — so the view
+		 *               knows when a message is an outcome rather than progress
+		 */
+		void submitClog(BoardModels.ClogItem item, BoardModels.ClogGroup group,
+						Consumer<String> onStatus, Consumer<Boolean> onDone);
 	}
 
 	private final JLabel imageLabel = new JLabel();
@@ -670,7 +679,7 @@ class TileDetailPanel extends JPanel
 	 * already submitted proof for looks identical to one nobody has attempted.
 	 */
 	/** A fixed-height transparent strut that BoxLayout will not stretch. */
-	private static JPanel spacer(int height)
+	static JPanel spacer(int height)
 	{
 		final JPanel p = new JPanel();
 		p.setOpaque(false);
@@ -715,7 +724,7 @@ class TileDetailPanel extends JPanel
 	 * JLabel brings back the width-hint clipping, so the tile title uses a text pane
 	 * with a centred paragraph style.
 	 */
-	private static javax.swing.JTextPane centeredPane(Font font, Color foreground)
+	static javax.swing.JTextPane centeredPane(Font font, Color foreground)
 	{
 		final javax.swing.JTextPane pane = new javax.swing.JTextPane();
 		pane.setEditable(false);
@@ -734,7 +743,7 @@ class TileDetailPanel extends JPanel
 	}
 
 	/** Sets a centred pane's text; alignment has to be re-applied after each change. */
-	private static void setCentered(javax.swing.JTextPane pane, String text)
+	static void setCentered(javax.swing.JTextPane pane, String text)
 	{
 		pane.setText(text);
 

@@ -177,7 +177,9 @@ class TileCell extends JPanel
 
 
 
-			g.setFont(getFont().deriveFont(Font.BOLD, 10f));
+			// 10px in the side panel; larger on the pop-out's big tiles, where 10px
+			// would be lost in the corner.
+			g.setFont(getFont().deriveFont(Font.BOLD, Math.max(10f, Math.min(18f, w / 10f))));
 
 			// Bottom right: the tier on a Showdown board, the tile's points elsewhere.
 			// The border already carries completion, so the corner is free to say what

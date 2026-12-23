@@ -56,6 +56,28 @@ public class TeamChatIconsTest
 		assertEquals("Hurt Dark", TeamChatIcons.stripTags("Hurt Dark"));
 	}
 
+	/**
+	 * The panel's "is this me?" checks. The client's name for the logged-in character
+	 * carries U+00A0 where the roster has a space; an exact or case-only comparison
+	 * hid the submit controls from everyone with a space in their name.
+	 */
+	@Test
+	public void theLoggedInCharacterMatchesTheRosterSpelling()
+	{
+		assertTrue(TeamChatIcons.sameName("Hurt Dark", "Hurt Dark"));
+		assertTrue(TeamChatIcons.sameName("hurt dark", "Hurt Dark"));
+		assertTrue(TeamChatIcons.sameName("Noc7ua", "Noc7ua"));
+
+		assertFalse(TeamChatIcons.sameName("Hurt Dark", "Hurt Darker"));
+		assertFalse(TeamChatIcons.sameName("Hurt Dark", "HurtDark"));
+
+		// Nobody logged in matches nobody, including an empty roster entry.
+		assertFalse(TeamChatIcons.sameName(null, "Hurt Dark"));
+		assertFalse(TeamChatIcons.sameName(null, null));
+		assertFalse(TeamChatIcons.sameName("", ""));
+		assertFalse(TeamChatIcons.sameName("  ", ""));
+	}
+
 	/** The two run together on every incoming line, so pin the pair. */
 	@Test
 	public void aClientNameReducesToTheRosterSpelling()

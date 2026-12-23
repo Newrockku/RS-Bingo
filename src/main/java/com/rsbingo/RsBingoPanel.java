@@ -38,6 +38,7 @@ class RsBingoPanel extends PluginPanel
 {
 	private static final String CARD_BOARD = "board";
 	private static final String CARD_TILE = "tile";
+	private static final String CARD_CLOG = "clog";
 
 	private static final int CELL_GAP = 3;
 	/** Panel width less this class's insets and the scrollbar. */
@@ -87,7 +88,7 @@ class RsBingoPanel extends PluginPanel
 		protected void paintChildren(Graphics g)
 		{
 			super.paintChildren(g);
-			paintRegionOutlines(g);
+			paintRegionOutlines(g, gridBoard, this, CELL_GAP);
 		}
 
 		/**
@@ -175,7 +176,7 @@ class RsBingoPanel extends PluginPanel
 	private static final int REGION_INSET = 1;
 
 	/** Margin around the grid so an edge tile's outline has somewhere to sit. */
-	private static final int REGION_PAD = 3;
+	static final int REGION_PAD = 3;
 
 	/**
 	 * Each region's perimeter, drawn in the gutters around its tiles.
@@ -185,10 +186,14 @@ class RsBingoPanel extends PluginPanel
 	 * line sits in the gap just outside its own cells, which is why it surrounds the
 	 * tiles instead of sitting on their artwork — and why adjacent cells of the same
 	 * region produce no line at all between them.
+	 *
+	 * Static so the pop-out board, whose gutters grow with its tiles, draws the same.
+	 *
+	 * @param grid    the container holding the board's {@link TileCell}s
+	 * @param cellGap the gutter between its cells
 	 */
-	private void paintRegionOutlines(Graphics graphics)
+	static void paintRegionOutlines(Graphics graphics, BoardModels.Board b, java.awt.Container grid, int cellGap)
 	{
-		final BoardModels.Board b = gridBoard;
 		if (b == null || !b.hasRegions())
 		{
 			return;
@@ -238,7 +243,7 @@ class RsBingoPanel extends PluginPanel
 				// one region left an unpainted pixel between their edges and the
 				// perimeter came out dashed. Extending only towards its own kind keeps
 				// that pixel from being claimed where two regions meet.
-				final int reach = Math.max(0, CELL_GAP - (REGION_INSET * 2));
+				final int reach = Math.max(0, cellGap - (REGION_INSET * 2));
 				final int ex1 = x1 - (left ? reach : 0);
 				final int ex2 = x2 + (right ? reach : 0);
 				final int ey1 = y1 - (up ? reach : 0);
@@ -295,6 +300,22 @@ class RsBingoPanel extends PluginPanel
 	private JPanel roster;
 	private JLabel themeHeading;
 
+	/**
+	 * The collection log, listed under the board. The website arranges it around the
+	 * board instead, but that frame needs its items at 30px or more and here it would
+	 * leave them about 7px across — the site itself falls back to this list well
+	 * before that width.
+	 *
+	 * The heading folds it away: a big log runs to thousands of pixels and would
+	 * otherwise push the standings out of reach.
+	 */
+	private JPanel clogHeader;
+	private JLabel clogTitle;
+	private JLabel clogSummary;
+	private JPanel clogContent;
+	/** Survives a theme rebuild and a refresh, which both redraw the list. */
+	private boolean clogCollapsed;
+
 	/** Populated from the site, so a theme added there needs no plugin change. */
 	private final JComboBox<BoardModels.Theme> themeBox = new JComboBox<>();
 
@@ -317,6 +338,8 @@ class RsBingoPanel extends PluginPanel
 	private TileDetailPanel detail;
 	/** Held so opening a tile can rewind it to the top. */
 	private JScrollPane detailScroll;
+	private ClogItemPanel clogDetail;
+	private JScrollPane clogScroll;
 
 	private BoardModels.Board current;
 	/** Guards the team dropdown's listener while we repopulate it. */
@@ -327,6 +350,20 @@ class RsBingoPanel extends PluginPanel
 	 * the reader back to the board every minute.
 	 */
 	private Integer openTilePos;
+
+	/**
+	 * The collection-log item being looked at, by id, or null. Kept for the same
+	 * reason as {@link #openTilePos}, and never set at the same time as it: only one
+	 * card shows at once.
+	 */
+	private String openClogItemId;
+
+	/** The full board in a window of its own, while it is open. Handed every board drawn here. */
+	private BoardWindow popout;
+	/** Where the window was when last closed, so reopening it puts it back. Kept for the session. */
+	private Rectangle popoutBounds;
+	/** Holds the button that opens it; shown once a team's board is up. */
+	private JPanel popoutRow;
 
 	/**
 	 * @param siteUrl the address every request goes to. Always
@@ -365,6 +402,7 @@ class RsBingoPanel extends PluginPanel
 				// A deliberate team switch starts at the board, not on whichever tile
 				// happened to be open for the previous team.
 				openTilePos = null;
+				openClogItemId = null;
 				onTeamSelected.accept(sel.name);
 				loadTeam(sel.name);
 			}
@@ -382,6 +420,7 @@ class RsBingoPanel extends PluginPanel
 				// Switching events invalidates the team saved for the previous one;
 				// preferredTeam() falls back to the player's own team or the leader.
 				openTilePos = null;
+				openClogItemId = null;
 				onEventSelected.accept(sel.eventId);
 			}
 		});
@@ -462,12 +501,23 @@ class RsBingoPanel extends PluginPanel
 		hiddenNotice.setForeground(Brand.TEXT_DIM);
 		hiddenNotice.setBorder(BorderFactory.createEmptyBorder(2, 0, 6, 0));
 
+		final JButton popoutButton = Brand.button("Open full board", Brand.TEXT_BRIGHT);
+		popoutButton.setFont(FontManager.getRunescapeSmallFont());
+		popoutButton.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+		popoutButton.setToolTipText("The board with the collection log around it, in a window of its own");
+		popoutButton.addActionListener(e -> openPopout());
+		popoutRow = new JPanel(new BorderLayout());
+		popoutRow.setOpaque(false);
+		popoutRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 8, 0));
+		popoutRow.add(popoutButton, BorderLayout.WEST);
+		popoutRow.setVisible(current != null && current.team != null);
+
 		// BoxLayout lays children out around a shared alignment axis, so a mix of
 		// LEFT and the JComponent default (CENTRE) makes it reserve space on both
 		// sides and squeeze components. They all have to agree.
 		for (JComponent c : new JComponent[]{eventHeading, eventBox, themeHeading, themeBox,
 			teamLabel, teamBox, headerLabel, statusLabel, countdown, codewordLabel,
-			hiddenNotice})
+			hiddenNotice, popoutRow})
 		{
 			c.setAlignmentX(LEFT_ALIGNMENT);
 			controls.add(c);
@@ -488,11 +538,18 @@ class RsBingoPanel extends PluginPanel
 		pointsBreakdown = Brand.section();
 		pointsWell.add(pointsBreakdown);
 
+		buildClogHeader();
+		clogContent = Brand.section();
+		clogHeader.setVisible(false);
+		clogContent.setVisible(false);
+
 		final JPanel boardCard = new JPanel();
 		boardCard.setLayout(new BoxLayout(boardCard, BoxLayout.Y_AXIS));
 		boardCard.setBackground(Brand.BG_TILE);
 
-		for (JComponent c : new JComponent[]{grid, standingsHeading, standings,
+		// The log goes straight under the board: on the site it surrounds the board,
+		// and under it is the nearest this width allows.
+		for (JComponent c : new JComponent[]{grid, clogHeader, clogContent, standingsHeading, standings,
 			rosterHeading, rosterWell, pointsHeading, pointsWell})
 		{
 			c.setAlignmentX(LEFT_ALIGNMENT);
@@ -501,13 +558,16 @@ class RsBingoPanel extends PluginPanel
 
 		detail = new TileDetailPanel(images, config, siteUrl, submitter, this::closeTile);
 		detailScroll = scrolling(detail);
+		clogDetail = new ClogItemPanel(images, config, siteUrl, submitter, this::closeClogItem, this::openClogItem);
+		clogScroll = scrolling(clogDetail);
 
 		deck = new JPanel(cards);
 		deck.setBackground(Brand.BG_TILE);
-		// Both cards scroll: a 7x7 board and a long item checklist each outrun the
+		// Every card scrolls: a 7x7 board and a long item checklist each outrun the
 		// panel's height, and PluginPanel(false) provides no scrolling of its own.
 		deck.add(scrolling(boardCard), CARD_BOARD);
 		deck.add(detailScroll, CARD_TILE);
+		deck.add(clogScroll, CARD_CLOG);
 
 		add(controls, BorderLayout.NORTH);
 		add(deck, BorderLayout.CENTER);
@@ -539,7 +599,7 @@ class RsBingoPanel extends PluginPanel
 			}
 			for (String player : team.players)
 			{
-				if (localPlayer.equalsIgnoreCase(player))
+				if (TeamChatIcons.sameName(localPlayer, player))
 				{
 					// Return the roster's spelling: submit_item.php matches it exactly.
 					return player;
@@ -567,30 +627,82 @@ class RsBingoPanel extends PluginPanel
 				return;
 			}
 
-			// The frame arrives on the client thread; everything after it is network
-			// work, and the status callback has to land back on the EDT.
-			screenshots.capture(frame ->
-			{
-				final byte[] png = ProofShot.stamp(frame, current.name, codeword(), as, option.label);
-				if (png == null)
-				{
-					SwingUtilities.invokeLater(() -> onStatus.accept("Could not capture the screen."));
-					return;
-				}
+			final BoardModels.Board board = current;
+			captureAndSend(board, as, option.label, onStatus, filed -> { },
+				(png, onOk, onError) -> api.submitItem(siteUrl, board.eventId,
+					board.team, as, tile.pos, tile.id, option, png, onOk, onError));
+		}
 
-				SwingUtilities.invokeLater(() -> onStatus.accept("Uploading…"));
-				api.submitItem(siteUrl, current.eventId,
-					current.team, as, tile.pos, tile.id, option, png,
-					() -> SwingUtilities.invokeLater(() ->
-					{
-						onStatus.accept("Submitted - awaiting review.");
-						// Pull the board back so the item shows its pending "?" at once.
-						refreshCurrentTeam();
-					}),
-					error -> SwingUtilities.invokeLater(() -> onStatus.accept(error)));
-			});
+		@Override
+		public void submitClog(BoardModels.ClogItem item, BoardModels.ClogGroup group,
+							   Consumer<String> onStatus, Consumer<Boolean> onDone)
+		{
+			final String as = submittingAs();
+			if (as == null || current == null || item.id == null)
+			{
+				onStatus.accept("You are not on this team.");
+				onDone.accept(false);
+				return;
+			}
+
+			// Named as the site's submission form names it, set first, so the reviewer
+			// sees "CoX: Twisted bow" on the screenshot rather than a bare item.
+			final String label = group == null || group.solo || group.name == null || group.name.isEmpty()
+				? item.displayName()
+				: (group.name + ": " + item.displayName());
+
+			final BoardModels.Board board = current;
+			captureAndSend(board, as, label, onStatus, onDone,
+				(png, onOk, onError) -> api.submitClogItem(siteUrl, board.eventId,
+					board.team, as, item.id, png, onOk, onError));
 		}
 	};
+
+	/** The upload half of a submission, once the screenshot is in hand. */
+	private interface Upload
+	{
+		void send(byte[] png, Runnable onOk, Consumer<String> onError);
+	}
+
+	/**
+	 * Screenshot, stamp, upload, then refetch the board so the item shows its pending
+	 * "?" at once.
+	 *
+	 * The frame arrives on the client thread; everything after it is network work,
+	 * and the callbacks have to land back on the EDT. The board is captured up front
+	 * so a refresh landing mid-upload cannot change which event the stamp names.
+	 */
+	private void captureAndSend(BoardModels.Board board, String as, String label,
+								Consumer<String> onStatus, Consumer<Boolean> onDone, Upload upload)
+	{
+		screenshots.capture(frame ->
+		{
+			final byte[] png = ProofShot.stamp(frame, board.name, codeword(), as, label);
+			if (png == null)
+			{
+				SwingUtilities.invokeLater(() ->
+				{
+					onStatus.accept("Could not capture the screen.");
+					onDone.accept(false);
+				});
+				return;
+			}
+
+			SwingUtilities.invokeLater(() -> onStatus.accept("Uploading…"));
+			upload.send(png,
+				() -> SwingUtilities.invokeLater(() ->
+				{
+					onStatus.accept("Submitted - awaiting review.");
+					onDone.accept(true);
+					refreshCurrentTeam();
+				}),
+				error -> SwingUtilities.invokeLater(() ->
+				{
+					onStatus.accept(error);
+					onDone.accept(false);
+				}));
+		});
+	}
 
 	/** The event's codeword, once the site has released it. */
 	private String codeword()
@@ -622,6 +734,10 @@ class RsBingoPanel extends PluginPanel
 			buildUi();
 			revalidate();
 			repaint();
+			if (popout != null)
+			{
+				popout.reskin();
+			}
 
 			if (showing == null)
 			{
@@ -644,7 +760,7 @@ class RsBingoPanel extends PluginPanel
 		});
 	}
 
-	private static JScrollPane scrolling(JComponent content)
+	static JScrollPane scrolling(JComponent content)
 	{
 		final JScrollPane sp = new JScrollPane(new VerticalContent(content),
 			ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -730,6 +846,7 @@ class RsBingoPanel extends PluginPanel
 		{
 			current = board;
 			openTilePos = null;
+			openClogItemId = null;
 			onBoardLoaded.accept(board);
 			headerLabel.setText(board.name == null ? "" : board.name);
 			Brand.setWrapped(statusLabel, board.teams.size() + (board.teams.size() == 1 ? " team" : " teams"));
@@ -753,6 +870,7 @@ class RsBingoPanel extends PluginPanel
 			buildStandings(board, preferred == null ? null : preferred.name);
 			buildRoster(preferred);
 			buildPoints(null);
+			buildClog(null);
 			applyCountdown(board);
 
 			clearGrid();
@@ -829,7 +947,23 @@ class RsBingoPanel extends PluginPanel
 			pointsBreakdown.add(pointsRow(points.isShowdown ? "Diag bonus" : "Diags (x" + points.diags + ")",
 				"+" + Text.thousands(points.diagPts), false));
 		}
-		if (points.clogPts != 0)
+		// With log items on the event, "Coll. Log" alone would not say which of the
+		// log's scores it is; the site splits it into slots, items and sets.
+		if (points.hasClogItems())
+		{
+			if (points.clogSlotPts() != 0)
+			{
+				pointsBreakdown.add(pointsRow("Log slots", "+" + Text.thousands(points.clogSlotPts()), false));
+			}
+			pointsBreakdown.add(pointsRow("Log items (" + points.clogItemsDone + "/" + points.clogItemsTotal + ")",
+				"+" + Text.thousands(points.clogItemPts), false));
+			if (points.clogSetPts != 0)
+			{
+				pointsBreakdown.add(pointsRow("Log sets (x" + points.clogSetsDone + ")",
+					"+" + Text.thousands(points.clogSetPts), false));
+			}
+		}
+		else if (points.clogPts != 0)
 		{
 			pointsBreakdown.add(pointsRow("Coll. Log", "+" + Text.thousands(points.clogPts), false));
 		}
@@ -887,7 +1021,7 @@ class RsBingoPanel extends PluginPanel
 
 		for (String player : team.players)
 		{
-			final boolean isMe = localPlayer != null && localPlayer.equalsIgnoreCase(player);
+			final boolean isMe = TeamChatIcons.sameName(localPlayer, player);
 
 			// Marked with a filled row rather than by colour alone. The accent is not
 			// reliably brighter than the body text: on Slate the text is near-white
@@ -1131,7 +1265,7 @@ class RsBingoPanel extends PluginPanel
 			{
 				for (String player : t.players)
 				{
-					if (localPlayer.equalsIgnoreCase(player))
+					if (TeamChatIcons.sameName(localPlayer, player))
 					{
 						return t;
 					}
@@ -1179,6 +1313,7 @@ class RsBingoPanel extends PluginPanel
 			buildStandings(board, board.team);
 			buildRoster(teamNamed(board, board.team));
 			buildPoints(board.points);
+			buildClog(board);
 
 			final int cols = Math.max(1, board.cols);
 			final int rows = Math.max(1, board.rows);
@@ -1220,8 +1355,10 @@ class RsBingoPanel extends PluginPanel
 			// A refresh landing while a tile is open should update that tile, not
 			// yank the reader back to the grid.
 			final BoardModels.BoardTile open = findTile(board, openTilePos);
+			final BoardModels.ClogItem openItem = board.hasClog() ? board.clog.item(openClogItemId) : null;
 			if (open != null)
 			{
+				openClogItemId = null;
 				detail.show(open, board);
 
 				// Show the card as well as filling it. On a refresh the tile card is
@@ -1230,12 +1367,272 @@ class RsBingoPanel extends PluginPanel
 				// was being updated behind a grid the reader had not asked for.
 				cards.show(deck, CARD_TILE);
 			}
-			else
+			else if (openItem != null)
 			{
 				openTilePos = null;
+				clogDetail.show(openItem, board.clog.groupOf(openClogItemId), board);
+				cards.show(deck, CARD_CLOG);
+			}
+			else
+			{
+				// Also where an item removed by the organiser while open lands.
+				openTilePos = null;
+				openClogItemId = null;
 				cards.show(deck, CARD_BOARD);
 			}
+
+			popoutRow.setVisible(board.team != null);
+			if (popout != null)
+			{
+				popout.showBoard(board);
+			}
 		});
+	}
+
+	/**
+	 * Open the full board in its own window, or bring it forward if it is already
+	 * open. Sized to the screen the client is on and centred over it the first time;
+	 * after that it goes back wherever it was last closed.
+	 */
+	private void openPopout()
+	{
+		if (popout != null)
+		{
+			popout.setExtendedState(popout.getExtendedState() & ~java.awt.Frame.ICONIFIED);
+			popout.toFront();
+			popout.requestFocus();
+			return;
+		}
+
+		final BoardWindow window = new BoardWindow(images, config, siteUrl, submitter, this::refreshCurrentTeam);
+		window.addWindowListener(new java.awt.event.WindowAdapter()
+		{
+			@Override
+			public void windowClosed(java.awt.event.WindowEvent e)
+			{
+				popoutBounds = window.getBounds();
+				if (popout == window)
+				{
+					popout = null;
+				}
+			}
+		});
+
+		if (popoutBounds != null)
+		{
+			window.setBounds(popoutBounds);
+		}
+		else
+		{
+			final java.awt.GraphicsConfiguration gc = getGraphicsConfiguration();
+			final Rectangle screen = gc == null
+				? new Rectangle(0, 0, 1280, 900)
+				: gc.getBounds();
+			final java.awt.Insets taskbar = gc == null
+				? new java.awt.Insets(0, 0, 0, 0)
+				: java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc);
+			final int usableW = screen.width - taskbar.left - taskbar.right;
+			final int usableH = screen.height - taskbar.top - taskbar.bottom;
+			// Roughly square board area, plus the detail column.
+			final int h = Math.max(480, Math.min(1000, usableH - 80));
+			final int w = Math.max(640, Math.min(usableW - 80, h + Brand.PANEL_WIDTH));
+			window.setSize(w, h);
+			window.setLocationRelativeTo(SwingUtilities.getWindowAncestor(this));
+		}
+
+		popout = window;
+		if (current != null && current.team != null)
+		{
+			window.showBoard(current);
+		}
+		window.setVisible(true);
+	}
+
+	/** Close the pop-out, if open. For the plugin's shutdown and for a cleared event. */
+	void closePopout()
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (popout != null)
+			{
+				popout.dispose();
+				popout = null;
+			}
+		});
+	}
+
+	/** The heading row: a fold arrow and the title on the left, the tally on the right. */
+	private void buildClogHeader()
+	{
+		clogTitle = new JLabel("COLLECTION LOG");
+		clogTitle.setFont(FontManager.getRunescapeSmallFont());
+		clogTitle.setForeground(Brand.ACCENT);
+		clogTitle.setIconTextGap(5);
+
+		clogSummary = new JLabel();
+		clogSummary.setFont(FontManager.getRunescapeSmallFont());
+		clogSummary.setForeground(Brand.TEXT_DIM);
+
+		clogHeader = new JPanel(new BorderLayout(Brand.ROW_GAP, 0))
+		{
+			@Override
+			public Dimension getMaximumSize()
+			{
+				return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+			}
+		};
+		clogHeader.setOpaque(false);
+		// The section labels' own spacing, so this reads as one of them.
+		clogHeader.setBorder(BorderFactory.createEmptyBorder(10, Brand.PAD - 2, 4, Brand.PAD - 2));
+		clogHeader.add(clogTitle, BorderLayout.WEST);
+		clogHeader.add(clogSummary, BorderLayout.EAST);
+		clogHeader.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+		clogHeader.setToolTipText("Show or hide the collection log");
+		clogHeader.addMouseListener(new java.awt.event.MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e)
+			{
+				clogCollapsed = !clogCollapsed;
+				buildClog(current);
+			}
+		});
+	}
+
+	/**
+	 * The collection log, as the site lists it under the board on a narrow screen:
+	 * one card per boss or raid with its tally, then the single items pooled in one
+	 * "Other items" card.
+	 *
+	 * Folded, the cards are not built at all — on a 259-item log that is most of
+	 * what a refresh would otherwise redraw.
+	 */
+	private void buildClog(BoardModels.Board board)
+	{
+		clogContent.removeAll();
+
+		final boolean any = board != null && board.hasClog();
+		clogHeader.setVisible(any);
+		clogContent.setVisible(any && !clogCollapsed);
+		if (!any)
+		{
+			clogContent.revalidate();
+			return;
+		}
+
+		final BoardModels.Clog log = board.clog;
+		clogTitle.setIcon(new FoldArrow(!clogCollapsed));
+		clogSummary.setText(log.itemsDone + "/" + log.itemsTotal + "  ·  " + Text.thousands(log.total) + " pts");
+
+		if (!clogCollapsed)
+		{
+			for (BoardModels.ClogGroup group : log.sets())
+			{
+				clogContent.add(clogCard(log, group.name, group.items, group, group.done, group.complete));
+				clogContent.add(Box.createVerticalStrut(4));
+			}
+
+			final List<BoardModels.ClogItem> singles = log.singles();
+			if (!singles.isEmpty())
+			{
+				int done = 0;
+				for (BoardModels.ClogItem it : singles)
+				{
+					if (it.obtained())
+					{
+						done++;
+					}
+				}
+				clogContent.add(clogCard(log, "Other items", singles, null, done, false));
+			}
+		}
+
+		clogContent.revalidate();
+		clogContent.repaint();
+	}
+
+	/**
+	 * One set's card: its name and tally, then its items. A finished set takes the
+	 * completed border, as the site marks it.
+	 *
+	 * @param group null for the pooled single items, whose own groups are looked up
+	 *              per item so each cell's tooltip and detail view are still right
+	 */
+	private JPanel clogCard(BoardModels.Clog log, String name, List<BoardModels.ClogItem> items,
+							BoardModels.ClogGroup group, int done, boolean complete)
+	{
+		final JPanel card = new Brand.RoundedPanel(Brand.BG_WELL, complete ? Brand.COMPLETED : Brand.BORDER);
+		card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+		card.setBorder(BorderFactory.createEmptyBorder(4, Brand.PAD + 2, 6, Brand.PAD + 2));
+		card.setAlignmentX(LEFT_ALIGNMENT);
+
+		final JPanel head = Brand.valueRow(name == null ? "" : name, done + "/" + items.size(),
+			complete ? Brand.COMPLETED : Brand.TEXT_MAIN, complete ? Brand.COMPLETED : Brand.ACCENT, null);
+		// The row's own side padding would inset the name from the cells beneath it.
+		head.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+		card.add(head);
+
+		final List<ClogCell> cells = new ArrayList<>();
+		for (BoardModels.ClogItem it : items)
+		{
+			final BoardModels.ClogGroup owner = group != null ? group : log.groupOf(it.id);
+			cells.add(new ClogCell(it, owner, images, config, siteUrl, false, clicked -> openClogItem(clicked.id)));
+		}
+		card.add(ClogCell.grid(cells, GRID_WIDTH - (Brand.PAD + 2) * 2));
+		return card;
+	}
+
+	/** A small triangle, pointing down while the section is open. Drawn, because the
+	 *  RuneScape fonts carry no arrow glyphs. */
+	private static class FoldArrow implements javax.swing.Icon
+	{
+		private final boolean open;
+
+		FoldArrow(boolean open)
+		{
+			this.open = open;
+		}
+
+		@Override
+		public void paintIcon(java.awt.Component c, Graphics graphics, int x, int y)
+		{
+			final Graphics2D g = (Graphics2D) graphics.create();
+			try
+			{
+				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				g.setColor(Brand.ACCENT);
+				final java.awt.Polygon p = new java.awt.Polygon();
+				if (open)
+				{
+					p.addPoint(x, y + 2);
+					p.addPoint(x + 8, y + 2);
+					p.addPoint(x + 4, y + 7);
+				}
+				else
+				{
+					p.addPoint(x + 2, y);
+					p.addPoint(x + 7, y + 4);
+					p.addPoint(x + 2, y + 8);
+				}
+				g.fillPolygon(p);
+			}
+			finally
+			{
+				g.dispose();
+			}
+		}
+
+		@Override
+		public int getIconWidth()
+		{
+			return 8;
+		}
+
+		@Override
+		public int getIconHeight()
+		{
+			return 9;
+		}
 	}
 
 	private static BoardModels.BoardTile findTile(BoardModels.Board board, Integer pos)
@@ -1257,6 +1654,7 @@ class RsBingoPanel extends PluginPanel
 	private void openTile(BoardModels.BoardTile tile, BoardModels.Board board)
 	{
 		openTilePos = tile.pos;
+		openClogItemId = null;
 		detail.show(tile, board);
 		cards.show(deck, CARD_TILE);
 
@@ -1279,6 +1677,36 @@ class RsBingoPanel extends PluginPanel
 		cards.show(deck, CARD_BOARD);
 	}
 
+	/**
+	 * A collection-log item, swapped in over the board like a tile. Also how the
+	 * item view moves between the items of one set.
+	 *
+	 * No fetch: unlike a tile's player breakdown, everything the item view shows
+	 * came with the board.
+	 */
+	private void openClogItem(String itemId)
+	{
+		final BoardModels.Board board = current;
+		final BoardModels.ClogItem item = board != null && board.hasClog() ? board.clog.item(itemId) : null;
+		if (item == null)
+		{
+			return;
+		}
+		openTilePos = null;
+		openClogItemId = itemId;
+		clogDetail.show(item, board.clog.groupOf(itemId), board);
+		cards.show(deck, CARD_CLOG);
+		SwingUtilities.invokeLater(() -> clogScroll.getVerticalScrollBar().setValue(0));
+	}
+
+	/** Back to the board — at the place in the log the reader left, which its own
+	 *  scroll pane has kept. */
+	private void closeClogItem()
+	{
+		openClogItemId = null;
+		cards.show(deck, CARD_BOARD);
+	}
+
 	private void loadTeam(String team)
 	{
 		final String code = eventCode();
@@ -1289,7 +1717,13 @@ class RsBingoPanel extends PluginPanel
 		setStatus("Loading " + team + "…");
 		// Ask for the open tile's player breakdown in the same request. The server
 		// only sends it for this one tile, which is what keeps the response small.
-		api.fetchBoard(siteUrl, code, team, openTilePos == null ? 0 : openTilePos,
+		// The side panel's open tile comes first; failing that, the pop-out's.
+		Integer pos = openTilePos;
+		if (pos == null && popout != null)
+		{
+			pos = popout.openTilePos();
+		}
+		api.fetchBoard(siteUrl, code, team, pos == null ? 0 : pos,
 			this::showBoard, this::setStatus);
 	}
 
@@ -1324,14 +1758,24 @@ class RsBingoPanel extends PluginPanel
 		{
 			current = null;
 			openTilePos = null;
+			openClogItemId = null;
 			headerLabel.setText("");
 			populating = true;
 			teamBox.removeAllItems();
 			populating = false;
 			clearGrid();
+			buildClog(null);
 			grid.revalidate();
 			grid.repaint();
 			cards.show(deck, CARD_BOARD);
+
+			// No event, so nothing for the pop-out to show.
+			popoutRow.setVisible(false);
+			if (popout != null)
+			{
+				popout.dispose();
+				popout = null;
+			}
 		});
 	}
 }

@@ -60,6 +60,13 @@ final class Brand
 	static Color TEXT_DIM = new Color(0x706858);
 	/** --text-completed */
 	static Color COMPLETED = new Color(0xD8A830);
+	/** --bg-body: the page behind everything, which the pop-out board sits on. */
+	static Color BG_BODY = new Color(0x080808);
+	/**
+	 * --border-completed: what the site edges and washes a finished tile with. The
+	 * same gold as {@link #COMPLETED} in the default theme, but not in every theme.
+	 */
+	static Color BORDER_COMPLETED = new Color(0xD8A830);
 
 	/**
 	 * Repaints the palette from one of the site's themes.
@@ -86,6 +93,15 @@ final class Brand
 		TEXT_BRIGHT = parse(vars.get("--text-bright"), TEXT_BRIGHT);
 		TEXT_DIM = parse(vars.get("--text-dim"), TEXT_DIM);
 		COMPLETED = parse(vars.get("--text-completed"), COMPLETED);
+		BG_BODY = parse(vars.get("--bg-body"), BG_BODY);
+		BORDER_COMPLETED = parse(vars.get("--border-completed"), BORDER_COMPLETED);
+	}
+
+	/** The colour at this opacity, 0..1: CSS's {@code color-mix(in srgb, c N%, transparent)}. */
+	static Color alpha(Color c, float opacity)
+	{
+		return new Color(c.getRed(), c.getGreen(), c.getBlue(),
+			Math.round(255 * Math.max(0f, Math.min(1f, opacity))));
 	}
 
 	/**
@@ -419,6 +435,20 @@ final class Brand
 	static Font bold(float size)
 	{
 		return FontManager.getRunescapeBoldFont().deriveFont(size);
+	}
+
+	/**
+	 * The website's own type, for the pop-out board, which is drawn at the site's
+	 * proportions: a plain sans-serif standing in for its Inter.
+	 *
+	 * The RuneScape fonts are pixel fonts. They are crisp at the sizes RuneLite uses
+	 * them at, but the site sizes text as a share of the tile, which lands between
+	 * those sizes, and there they render small and soft; the bar labels on a tile
+	 * became unreadable.
+	 */
+	static Font site(boolean bold, double size)
+	{
+		return new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, 1).deriveFont((float) Math.max(1, size));
 	}
 
 	/**

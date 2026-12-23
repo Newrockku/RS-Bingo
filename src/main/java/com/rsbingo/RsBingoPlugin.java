@@ -246,6 +246,11 @@ public class RsBingoPlugin extends Plugin
 		cancelRefresh();
 		overlayManager.remove(overheadOverlay);
 		clientToolbar.removeNavigation(navButton);
+		// The pop-out is a window of its own; removing the panel does not close it.
+		if (panel != null)
+		{
+			panel.closePopout();
+		}
 		panel = null;
 		navButton = null;
 	}

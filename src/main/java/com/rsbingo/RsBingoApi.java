@@ -263,6 +263,42 @@ public class RsBingoApi
 				RequestBody.create(MediaType.parse("image/png"), png))
 			.build();
 
+		post(url, body, onOk, onError);
+	}
+
+	/**
+	 * File a collection-log item. Same endpoint, same authorisation and the same
+	 * "everything files as pending" rule as a tile item; what differs is that the
+	 * item goes by its id alone, as game.html sends it — the server reads the name
+	 * and the group off its own list, so nothing here can mislabel it.
+	 */
+	public void submitClogItem(String baseUrl, String eventId, String team, String player,
+							   String clogItemId, byte[] png, Runnable onOk, Consumer<String> onError)
+	{
+		final HttpUrl url = HttpUrl.parse(trimTrailingSlash(baseUrl) + "/submit_item.php");
+		if (url == null)
+		{
+			onError.accept("That site URL doesn't look right.");
+			return;
+		}
+
+		final RequestBody body = new MultipartBody.Builder()
+			.setType(MultipartBody.FORM)
+			.addFormDataPart("eventId", eventId)
+			.addFormDataPart("source", "plugin")
+			.addFormDataPart("team", team)
+			.addFormDataPart("player", player)
+			.addFormDataPart("clogItemId", clogItemId)
+			.addFormDataPart("image", "proof.png",
+				RequestBody.create(MediaType.parse("image/png"), png))
+			.build();
+
+		post(url, body, onOk, onError);
+	}
+
+	/** Sends a submission and reports the endpoint's own verdict on it. */
+	private void post(HttpUrl url, RequestBody body, Runnable onOk, Consumer<String> onError)
+	{
 		httpClient.newCall(new Request.Builder().url(url).post(body).build()).enqueue(new Callback()
 		{
 			@Override

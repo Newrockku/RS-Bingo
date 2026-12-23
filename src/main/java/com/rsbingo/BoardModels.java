@@ -93,6 +93,19 @@ public class BoardModels
 		/** How the viewed team's total was arrived at. Null until a team is chosen. */
 		public Points points;
 
+		/**
+		 * The viewed team's collection log: the items a Showdown event lists around
+		 * its board, and which of them this team has. Null when there is none to show
+		 * — no team chosen, not a Showdown event, no items, tiles still hidden, or a
+		 * server that predates it.
+		 */
+		public Clog clog;
+
+		public boolean hasClog()
+		{
+			return clog != null && clog.hasItems() && !hiddenTiles;
+		}
+
 		public boolean isShowdown()
 		{
 			return "Showdown".equals(format);
@@ -125,6 +138,23 @@ public class BoardModels
 		public boolean submissionsOpen()
 		{
 			return isRunning();
+		}
+
+		/**
+		 * Tiles finished, as the website's "Completed" figure counts them: over every
+		 * square on the board, empty ones included, so a 4x4 board reads "x/16".
+		 */
+		public int completedCount()
+		{
+			int n = 0;
+			for (BoardTile t : board)
+			{
+				if (t.completeOn(this))
+				{
+					n++;
+				}
+			}
+			return n;
 		}
 
 		/** Why submissions are shut, or null when they are open. */
@@ -202,7 +232,24 @@ public class BoardModels
 		public int rowPts;
 		public int colPts;
 		public int diagPts;
+
+		/**
+		 * Every collection-log point: the per-slot bonus read off the hiscores, plus
+		 * the items and finished groups below. Note the site's own tooltip uses this
+		 * name for the slot bonus alone — the server folds the rest in, which is why
+		 * {@link #clogSlotPts()} has to take them back out.
+		 */
 		public int clogPts;
+
+		/** Collection-log items this team has, and the points they pay. */
+		public int clogItemPts;
+		public int clogItemsDone;
+		/** How many items the event's log lists; 0 when it lists none. */
+		public int clogItemsTotal;
+
+		/** Finished log groups, and the bonus they pay. */
+		public int clogSetPts;
+		public int clogSetsDone;
 
 		/** Completed line counts. Only meaningful off Showdown, where the site
 		 *  labels the rows "Rows (x2)" rather than naming a flat bonus. */
@@ -215,10 +262,230 @@ public class BoardModels
 		/** Per-tile contributions, already sorted high to low by the server. */
 		public List<PointsTile> tiles = new ArrayList<>();
 
+		/** Whether the event has collection-log items, which splits the log's points. */
+		public boolean hasClogItems()
+		{
+			return clogItemsTotal > 0;
+		}
+
+		/**
+		 * The per-slot hiscores bonus on its own.
+		 *
+		 * The server sends {@link #clogPts} as the log's whole contribution, so on an
+		 * event with log items that figure already contains them; printing it beside
+		 * the item and set lines counted those points twice. With no items it is the
+		 * slot bonus as it always was.
+		 */
+		public int clogSlotPts()
+		{
+			return hasClogItems() ? Math.max(0, clogPts - clogItemPts - clogSetPts) : clogPts;
+		}
+
 		/** True when any bonus applies; the site only prints a Total line then. */
 		public boolean hasBonuses()
 		{
-			return rowPts != 0 || colPts != 0 || diagPts != 0 || clogPts != 0;
+			return rowPts != 0 || colPts != 0 || diagPts != 0 || clogPts != 0
+				|| clogItemPts != 0 || clogSetPts != 0;
+		}
+	}
+
+	/**
+	 * One team's collection log, as plugin_board.php's pb_clog() sends it. The
+	 * server has already decided what is obtained and what each part is worth;
+	 * nothing here is counted again.
+	 */
+	public static class Clog
+	{
+		public int itemsDone;
+		public int itemsTotal;
+		public int setsDone;
+		public int itemPts;
+		public int setPts;
+		public int total;
+
+		/** In the organiser's order. Single items arrive as one-item {@code solo} groups. */
+		public List<ClogGroup> groups = new ArrayList<>();
+
+		public boolean hasItems()
+		{
+			for (ClogGroup g : groups)
+			{
+				if (g != null && !g.items.isEmpty())
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/** The groups drawn as their own card: everything that is not a single item. */
+		public List<ClogGroup> sets()
+		{
+			final List<ClogGroup> out = new ArrayList<>();
+			for (ClogGroup g : groups)
+			{
+				if (g != null && !g.solo && !g.items.isEmpty())
+				{
+					out.add(g);
+				}
+			}
+			return out;
+		}
+
+		/**
+		 * Single items, pooled. The site lists them in one "Other items" card at the
+		 * end rather than a card each, which on this event would be sixty cards of one.
+		 */
+		public List<ClogItem> singles()
+		{
+			final List<ClogItem> out = new ArrayList<>();
+			for (ClogGroup g : groups)
+			{
+				if (g != null && g.solo)
+				{
+					out.addAll(g.items);
+				}
+			}
+			return out;
+		}
+
+		/** The group an item belongs to, or null when the log no longer lists it. */
+		public ClogGroup groupOf(String itemId)
+		{
+			if (itemId == null)
+			{
+				return null;
+			}
+			for (ClogGroup g : groups)
+			{
+				if (g == null)
+				{
+					continue;
+				}
+				for (ClogItem it : g.items)
+				{
+					if (itemId.equals(it.id))
+					{
+						return g;
+					}
+				}
+			}
+			return null;
+		}
+
+		public ClogItem item(String itemId)
+		{
+			final ClogGroup g = groupOf(itemId);
+			if (g == null)
+			{
+				return null;
+			}
+			for (ClogItem it : g.items)
+			{
+				if (itemId.equals(it.id))
+				{
+					return it;
+				}
+			}
+			return null;
+		}
+	}
+
+	public static class ClogGroup
+	{
+		public String id;
+		/** The boss or raid; "" on a single item. */
+		public String name;
+		/** A single item belonging to no boss in particular: no card, no bonus. */
+		public boolean solo;
+		/** Paid once the team has every item here. Always 0 on a single item. */
+		public int bonus;
+		/**
+		 * "top", "bottom", "left" or "right" when the organiser pinned the group to that
+		 * side of the board; anything else (usually "auto", or absent) lets the pop-out's
+		 * frame layout choose. Only the pop-out reads it.
+		 */
+		public String side;
+		public int done;
+		public boolean complete;
+		public List<ClogItem> items = new ArrayList<>();
+
+		/** What the site names the item's set in its modal. */
+		public String displayName()
+		{
+			return solo || name == null || name.isEmpty() ? "Collection log" : name;
+		}
+	}
+
+	public static class ClogItem
+	{
+		public String id;
+		public String name;
+		/** Same three shapes as a tile's art; see {@link TileImageCache#resolve}. Null when none. */
+		public String img;
+		public int pts;
+		/** "obtained", "pending", or absent for an item nobody has sent yet. */
+		public String status;
+		/** Whoever's submission counts: the first approved, else the one awaiting review. */
+		public String player;
+
+		public boolean obtained()
+		{
+			return "obtained".equals(status);
+		}
+
+		/** Sent and awaiting review — the site's "?" state. */
+		public boolean pending()
+		{
+			return "pending".equals(status);
+		}
+
+		/** Already obtained or awaiting review, so there is nothing to file again. */
+		public boolean alreadySubmitted()
+		{
+			return obtained() || pending();
+		}
+
+		public String displayName()
+		{
+			return name == null ? "" : name;
+		}
+
+		/** "Obtained by X", "Submitted by X - awaiting review", or "Not obtained yet". */
+		public String statusText()
+		{
+			final String who = player == null || player.trim().isEmpty() ? "" : (" by " + player.trim());
+			if (obtained())
+			{
+				return "Obtained" + who;
+			}
+			if (pending())
+			{
+				return "Submitted" + who + " - awaiting review";
+			}
+			return "Not obtained yet";
+		}
+
+		/**
+		 * Two letters standing in for an item with no picture, as the site draws it:
+		 * the initials of the first two words, so a run of unfinished items still
+		 * reads as distinct tiles.
+		 */
+		public String initials()
+		{
+			final StringBuilder out = new StringBuilder();
+			for (String word : displayName().trim().split("\\s+"))
+			{
+				if (!word.isEmpty())
+				{
+					out.append(Character.toUpperCase(word.charAt(0)));
+				}
+				if (out.length() == 2)
+				{
+					break;
+				}
+			}
+			return out.length() == 0 ? "?" : out.toString();
 		}
 	}
 
@@ -278,6 +545,14 @@ public class BoardModels
 		/** Showdown only; absent on Hybrid, whose showdown tiles do not tier. */
 		public Integer tier;
 		public Integer maxTier;
+
+		/**
+		 * Showdown only: what the tiers this tile has reached have added to the team's
+		 * points, read off the same breakdown the total is summed from. It is the
+		 * figure in the top-right box of a tile on the website. Null from a server
+		 * that predates it.
+		 */
+		public Integer earned;
 
 		/**
 		 * Showdown only, and only on tiles that actually have uimTags: the raw tile
@@ -341,6 +616,28 @@ public class BoardModels
 		public String progressTextWithUnit(Board board)
 		{
 			return progressText() + (scoredByShowdownRules(board) ? " pts" : " items");
+		}
+
+		/**
+		 * Whether the website draws this tile as finished: lit gold, counted in
+		 * "Completed".
+		 *
+		 * On a Showdown board a tile with a score is finished at its top tier, not when
+		 * {@code done} says so: there {@code done} reports the item checklist, which
+		 * moves independently of the tier. Everywhere else, including a Hybrid board's
+		 * showdown tiles, the server's {@code done} is the answer.
+		 */
+		public boolean completeOn(Board board)
+		{
+			if (empty)
+			{
+				return false;
+			}
+			if (board != null && board.isShowdown() && hasTierProgress())
+			{
+				return tierMaxed();
+			}
+			return done;
 		}
 
 		/** True once every tier is banked — the site labels this "MAX". */
