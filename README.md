@@ -1,168 +1,222 @@
 # RS-Bingo
 
-Follow your clan's [rs-bingo.com](https://rs-bingo.com) bingo event from inside
-RuneLite: your team's board, what each tile needs, who has done what, and how your
-team is placed — plus submitting drops without leaving the game.
+Play your clan's [rs-bingo.com](https://rs-bingo.com) bingo without leaving RuneLite. See your
+team's board, find out what each tile needs, check the standings, and send in your drops with one
+click.
+
+![The full board window: the event's header across the top, the tiles below it, and an open tile on the right](docs/full-board.png)
+
+**In this guide:**
+[Getting started](#getting-started) ·
+[The side panel](#the-side-panel) ·
+[The full board](#the-full-board) ·
+[Reading a tile](#reading-a-tile) ·
+[Submitting a drop](#submitting-a-drop) ·
+[Collection log](#collection-log) ·
+[Team marks in game](#team-marks-in-game) ·
+[Themes](#themes) ·
+[Settings](#settings) ·
+[Privacy](#privacy) ·
+[Troubleshooting](#troubleshooting)
 
 ## Getting started
 
-1. Open **RS-Bingo** in the sidebar.
-2. Open the settings (the wrench) and either:
-   - paste the **Event code** your organiser gave you (something like `NSM930`), or
-   - paste an **Account token** and pick your event from a list — see below.
-3. The board loads, and refreshes itself every minute.
+1. In RuneLite, open the **Plugin Hub**, search for **RS-Bingo** and install it.
+2. Open the plugin's settings and type in the **Event code** your organiser gave you. It looks
+   something like `NSM930`.
+3. Click the <img src="src/main/resources/panel_icon.png" width="16" alt="RS-Bingo"> **RS-Bingo**
+   icon in the sidebar. Your board loads, and then updates itself every minute.
 
-### Listing your own events
+That's all you need. You don't have to sign in to anything, not even to submit drops.
 
-Rather than typing event codes, you can link your account once and have every event
-you belong to appear in an **Event** dropdown at the top of the panel.
+### Optional: pick your events from a list
 
-1. Sign in on rs-bingo.com and open your **Dashboard**.
-2. In the **RuneLite plugin** panel, press **Show**, then **Copy**.
-3. Paste it into *Settings → RS-Bingo → **Account token***.
+If you play in more than one event, you can link your rs-bingo.com account. Your events then show
+up in an **Event** dropdown, so you don't have to type codes.
 
-That token only lists your events. It cannot change an event, submit anything, or
-sign in as you. To invalidate it, press **Generate new** on the dashboard — the old
-one stops working immediately, so remember to paste the new one.
+1. Sign in on [rs-bingo.com](https://rs-bingo.com) and open your **Dashboard**.
+2. Under **RuneLite plugin**, press **Copy**.
+3. Paste it into the plugin's **Account token** setting.
 
-## The panel
+The token can only list your events. It can't change an event, submit anything or sign in as you.
+If you ever want to cancel it, press **Generate new** on the dashboard and paste in the new one.
 
-Across the top: your event, the team you're viewing, and the colour theme. Under them,
-the event's name and countdown, your team's points and finished tiles, and **Open full
-board**. Below:
+## The side panel
 
-**The board.** Each tile shows its artwork, a progress bar along the bottom, and in
-the corner either what it's worth (`10p`) or — on Showdown events — the tier reached
-(`T3`). A gold border means finished. Hover for a summary, click for the full view.
+<table>
+<tr>
+<td width="300" valign="top"><img src="docs/side-panel.png" width="280" alt="The side panel, with its six parts numbered"></td>
+<td valign="top">
 
-**Collection Log.** On Showdown events with a collection log, the items sit right
-under the board, grouped by boss or raid, with each group's tally (`3/10`). Items
-your team doesn't have yet are greyed out, like the in-game log. A dashed border and
-a `?` mean someone has sent proof and it's waiting on a reviewer. Obtained items are
-in full colour, and a finished group gets a gold border. Single items not tied to a
-boss are listed together under **Other items**. Click the heading to fold the log
-away when you want the standings.
+**1. Event, team and theme.** Look at any team, not just your own. The Event dropdown appears once
+you link your account.
 
-(On the website the log wraps around the board. A sidebar is too narrow for that,
-so it's listed underneath, the same way the site shows it on a phone.)
+**2. The event at a glance.** The time left (or the time until it starts), the team's points and
+finished tiles, and the codeword once your organiser has released it. **Open full board** opens the
+big version in its own window.
 
-**Open full board.** Opens the board in a window of its own, at whatever size you
-make it. Drag it to a second monitor or maximise it. Tiles look as they do on the
-website: each item is an icon that lights up once it's approved, with a dashed edge
-while it waits for review. Hover one to see its name. The collection log is laid out
-around the board exactly as the website lays it out, and hovering an item outlines
-its whole group. Click a tile or an item to open it in the column on the right. You
-can submit from there too. The window shows the same team as the panel and updates
-with it.
+**3. The board.** Each tile shows its picture, what it's worth and a progress bar along the bottom.
+Finished tiles are lit up. Hover over a tile for a summary, or click it for everything. On Showdown
+events the corner shows the tier your team has reached, such as `T3`.
 
-The board fills the window's width, as it does on the website, and you scroll down
-for the rest. **Whole board** fits all of it in the window instead, and **−** and **+**
-make it smaller or bigger. So do Ctrl with the mouse wheel, and Ctrl with +, - and 0.
-The size you pick is remembered.
+**4. Standings.** Every team in order, with the one you're looking at highlighted.
 
-Over the board is the website's own header: your team and who is on it, its points and
-completed tiles, the codeword, and a small numbered map. From there you can:
+**5. Team.** Everyone on that team. Your own character comes first.
 
-- **Switch event, team or theme** from the dropdowns. They are the panel's own, so
-  changing one changes both. (**Event** needs a linked account, as in the panel.)
-- **Read the organiser's announcement**, if there is one. Press **×** to close it. It
-  comes back only if the organiser changes it.
-- **Show the codeword** by clicking on it. It starts covered, so it isn't on show if you
-  stream. You only need it for submitting on the website.
-- **Click a square on the map** to go to that tile and open it.
-- **Open the website** in your browser: **Board**, **Progress** and **Fun facts** at the
-  top, **Tiles** for what you could do next, and **Overlay** for the stream overlay.
-  Each opens on the event and team you're looking at.
+**6. Points.** Where the team's points came from: tiles, finished rows, columns and diagonals, and
+then each finished tile.
 
-**Standings.** Every team, ranked, with the one you're viewing highlighted.
+If your organiser hasn't released the tiles yet, they show a padlock until then.
 
-**Team.** Who is on that team, with your own character first, marked **(you)**.
+</td>
+</tr>
+</table>
 
-Under the event name you'll find the countdown — how long is left, or how long until
-the event starts — and the event codeword once the organiser has released it.
+## The full board
+
+Press **Open full board** for a window you can resize, maximise or drag to a second monitor. Tiles
+look the way they do on the website: each item is a small icon that lights up once it's approved,
+with a dashed edge while it waits for review. Click a tile to open it on the right.
+
+![The top of the full board window, with its parts numbered](docs/header.png)
+
+1. **Website links.** Open the event's Board, Progress or Fun facts page in your browser.
+2. **Size.** **Fill width** makes the tiles as big as the window allows, and you scroll for the
+   rest. **Whole board** fits everything on screen. **−** and **+** go smaller or bigger. You can
+   also use Ctrl with the mouse wheel, or Ctrl with `+`, `-` and `0`. Your choice is remembered.
+3. **Event, team and theme.** The same dropdowns as the side panel. Change one and both follow.
+4. **Codeword.** Hidden until you click it, so it won't show on a stream. You only need it when you
+   submit a drop on the website.
+5. **Points and finished tiles** for the team you're looking at.
+6. **More website links.** **Tiles** suggests what you could work on next, and **Overlay** opens the
+   stream overlay.
+7. **Mini-map.** Finished tiles are filled in. Click a square to jump to that tile.
+8. **Announcement** from your organiser. Close it with **×** and it stays closed until they change
+   it.
 
 ## Reading a tile
 
-Click any tile:
+Click any tile, in the side panel or on the full board. What you see depends on the kind of tile.
 
-- **Point Rates** — what each boss, skill and item is actually worth, for example
-  `Boss: Nex — 6000 pts/KC`. The quickest way to see what's worth chasing.
-- **Player Progress** — each teammate's total on that tile, and where it came from.
-- **Checklist** — what the tile needs, in three states:
+<table>
+<tr>
+<td width="50%" align="center"><b>Boss, skill and raid tiles</b></td>
+<td width="50%" align="center"><b>Item tiles</b></td>
+</tr>
+<tr>
+<td align="center" valign="top"><img src="docs/tile-progress.png" width="242" alt="A tile filled by boss kills and XP, showing point rates and each player's progress"></td>
+<td align="center" valign="top"><img src="docs/tile-items.png" width="242" alt="A tile that needs three items, showing the checklist and the submit box"></td>
+</tr>
+<tr>
+<td valign="top">
 
-  | Mark | Meaning |
-  | --- | --- |
-  | `✓` | approved |
-  | `?` | submitted, waiting on a reviewer |
-  | `○` | nobody has done this yet |
+These fill up by themselves as your team gets kills and XP. Some also have bonus drops, which you
+submit like any other drop.
 
-  Whoever submitted an item is named beside it.
-- **XP tiles** show the team's total against the goal, and who contributed.
+**Point Rates** shows what each kill, drop or bit of XP is worth, so you can see what's best to go
+for.
 
-## Reading a collection-log item
+**Player Progress** shows who has added what.
 
-Click any item in the log to see its picture, what it's worth, and who on your team
-got it. Below that is the rest of its group with the current item outlined, and what
-finishing the group pays (`Complete the set for +3 pts`). Click another item in the
-group to move to it.
+</td>
+<td valign="top">
+
+These need drops that someone submits. The **Checklist** shows where each one stands:
+
+`✓` Approved<br>
+`?` Submitted, waiting for review<br>
+`○` Still needed
+
+The name beside an item is whoever submitted it.
+
+</td>
+</tr>
+</table>
+
+**XP goal tiles** show your team's total against the goal, and how much each player has added.
 
 ## Submitting a drop
 
-Open the tile, pick the item in the **Submit** box, and press **Take screenshot &
-submit**. Your game window is captured, stamped with the event name, your character
-and the event codeword, and uploaded for review. The item turns to `?` immediately.
+1. Open the tile and choose the item in the **Submit** box.
+2. Press **Take screenshot & submit**.
 
-A collection-log item works the same way: open the item and press **Take screenshot
-& submit**. There's nothing to pick, because the item is the submission.
+That's it. The plugin takes a picture of your game, stamps it with the event, your character's name
+and the codeword, and sends it for review. The item changes to `?` right away and counts once it's
+approved.
 
-Nothing counts until an organiser approves it.
+> **Tip:** take it while the drop is still on screen or in your chat box. The picture shows
+> everything in the game window, so close any private messages you don't want a reviewer to see.
 
-The Submit box only appears when **all** of these hold:
+The Submit box shows when the character you're logged in as is on the team you're looking at and the
+tile isn't finished yet. If the event hasn't started, or is already over, the box says so.
 
-- the character you're logged in as is on the team you're viewing
-- the event has started and has not ended
-- the tile isn't already complete (tiles only)
-- the item isn't already approved or awaiting review
+## Collection log
 
-If you can't see it, one of those is the reason.
+Some Showdown events have a collection log as well as tiles. In the side panel it sits under the
+board, and on the full board it goes around the edge, like on the website.
+
+![The full board with a collection log around the tiles, and one item open on the right](docs/collection-log.png)
+
+- **Greyed out:** your team still needs it.
+- **Dashed edge with a `?`:** submitted, waiting for review.
+- **Full colour:** your team has it.
+
+Items are grouped by boss or raid, and finishing a group can pay bonus points. Hover over an item to
+see its name and group. Click it to see what it's worth, who got it and what else is in the group,
+or to submit it if your team still needs it.
+
+## Team marks in game
+
+While the event is running, everyone taking part gets a small mark in their team's colour. You'll
+see it next to their name in chat, in drop broadcasts, and above their head when they're near you.
+
+<img src="docs/team-marks.png" width="256" alt="The marks for teams 1 to 8: blue, crimson, amber, green, orange, purple, maroon and lavender">
+
+Only you see these, and you can turn each kind off in the settings.
+
+## Themes
+
+Pick any of the website's colour themes from the **Theme** dropdown. The side panel and the full
+board change together.
+
+![The side panel in the Jade, Sakura, Ocean Depths and Bloodlust themes](docs/themes.png)
 
 ## Settings
 
 | Setting | What it does |
 | --- | --- |
-| **Account token** | Optional. Lists your events in the panel. Comes from your dashboard. |
-| **Event code** | Which event to show. Set for you if you use the Event dropdown. |
-| **Refresh (seconds)** | How often the board updates. `0` turns it off. |
-| **Show tile images** | Turn off to save bandwidth — a board's artwork can run to several MB the first time it loads. |
+| **Event code** | The event to show. Filled in for you when you use the Event dropdown. |
+| **Account token** | Optional. Lists your events in the Event dropdown. |
+| **Refresh (seconds)** | How often the board updates. The fastest is every 15 seconds, and `0` turns it off. |
+| **Show tile images** | Turn this off to use less data. |
+| **Team icons in chat** | Team marks beside names in chat. |
+| **Team icons on drops** | Team marks in drop and loot broadcasts. |
+| **Team marks above players** | Team marks above players near you, with their name if nothing else is showing it. |
 
-## What the plugin sends
+## Privacy
 
-- **Always:** the event code, to fetch the board. Nothing about your account.
-- **If you link an account:** your token, to list your events.
-- **Only when you press submit:** a screenshot of your game window, your character
-  name, and the item you're claiming.
-- **Only when you press a website link:** your browser opens that page on
-  rs-bingo.com, with the event code and team in its address.
+The plugin only talks to rs-bingo.com.
 
-Screenshots are never taken or sent unless you press the submit button.
+- **To show the board**, it sends the event code and which team and tile you're looking at.
+- **If you link your account**, it sends your token to get your list of events.
+- **When you press submit**, it sends a picture of your game window, your character's name, your team
+  and the item. It never takes or sends a picture at any other time.
+- **When you click a website link**, your browser opens that page.
+
+Your chat is never sent anywhere. Team marks are added on your own computer.
 
 ## Troubleshooting
 
-**The Submit box isn't showing.** Check the conditions above. Most often the
-character you're logged in as isn't on the team being viewed, or the event hasn't
-started yet.
+**There's no Submit box.** Check that you're logged in to the game, that your character is on the
+team you're looking at, and that the tile isn't already finished.
 
-**My events aren't listed.** Make sure the Account token was pasted in full. If you
-pressed *Generate new* on the dashboard, the previous token stopped working — copy
-the new one.
+**"No event with that code."** Check the event code with your organiser.
 
-**A tile shows a plain square instead of artwork.** The artwork failed to load — the
-tile itself still works normally, and everything else on it is accurate.
+**My events aren't in the list.** Copy the account token from your dashboard and paste it in again.
+Tokens run out after a while, and pressing **Generate new** stops the old one from working.
 
-**Nothing loads.** Check the event code is correct and the event still exists on the
-site.
+**A tile has no picture.** Check that **Show tile images** is on. If it is, that picture couldn't be
+loaded. The tile still works.
 
----
-
-Not affiliated with Jagex. Licensed BSD 2-Clause — see [LICENSE](LICENSE).
-Building the plugin: see [DEVELOPING.md](DEVELOPING.md).
+**"Secure connection failed."** This is usually antivirus web scanning, a VPN, or a wrong clock on
+your computer.
