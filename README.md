@@ -27,7 +27,9 @@ one stops working immediately, so remember to paste the new one.
 
 ## The panel
 
-Across the top: your event, the colour theme, and the team you're viewing. Below:
+Across the top: your event, the team you're viewing, and the colour theme. Under them,
+the event's name and countdown, your team's points and finished tiles, and **Open full
+board**. Below:
 
 **The board.** Each tile shows its artwork, a progress bar along the bottom, and in
 the corner either what it's worth (`10p`) or — on Showdown events — the tier reached
@@ -53,9 +55,28 @@ its whole group. Click a tile or an item to open it in the column on the right. 
 can submit from there too. The window shows the same team as the panel and updates
 with it.
 
+The board fills the window's width, as it does on the website, and you scroll down
+for the rest. **Whole board** fits all of it in the window instead, and **−** and **+**
+make it smaller or bigger. So do Ctrl with the mouse wheel, and Ctrl with +, - and 0.
+The size you pick is remembered.
+
+Over the board is the website's own header: your team and who is on it, its points and
+completed tiles, the codeword, and a small numbered map. From there you can:
+
+- **Switch event, team or theme** from the dropdowns. They are the panel's own, so
+  changing one changes both. (**Event** needs a linked account, as in the panel.)
+- **Read the organiser's announcement**, if there is one. Press **×** to close it. It
+  comes back only if the organiser changes it.
+- **Show the codeword** by clicking on it. It starts covered, so it isn't on show if you
+  stream. You only need it for submitting on the website.
+- **Click a square on the map** to go to that tile and open it.
+- **Open the website** in your browser: **Board**, **Progress** and **Fun facts** at the
+  top, **Tiles** for what you could do next, and **Overlay** for the stream overlay.
+  Each opens on the event and team you're looking at.
+
 **Standings.** Every team, ranked, with the one you're viewing highlighted.
 
-**Team.** Who is on that team, with your own character marked **(you)**.
+**Team.** Who is on that team, with your own character first, marked **(you)**.
 
 Under the event name you'll find the countdown — how long is left, or how long until
 the event starts — and the event codeword once the organiser has released it.
@@ -120,6 +141,8 @@ If you can't see it, one of those is the reason.
 - **If you link an account:** your token, to list your events.
 - **Only when you press submit:** a screenshot of your game window, your character
   name, and the item you're claiming.
+- **Only when you press a website link:** your browser opens that page on
+  rs-bingo.com, with the event code and team in its address.
 
 Screenshots are never taken or sent unless you press the submit button.
 

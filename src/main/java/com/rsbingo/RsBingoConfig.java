@@ -8,6 +8,8 @@ import net.runelite.client.config.ConfigItem;
 public interface RsBingoConfig extends Config
 {
 	String GROUP = "rsbingo";
+	String BOARD_ZOOM = "boardZoom";
+	String DISMISSED_ANNOUNCEMENTS = "dismissedAnnouncements";
 
 	/**
 	 * The one address this plugin ever contacts. Deliberately a constant and not a
@@ -137,6 +139,32 @@ public interface RsBingoConfig extends Config
 		position = 5
 	)
 	default String selectedTeam()
+	{
+		return "";
+	}
+
+	/** Written by the full board's size buttons; see {@link BoardZoom#parse}. */
+	@ConfigItem(
+		keyName = BOARD_ZOOM,
+		name = "Full board size",
+		description = "Remembers how big the full board was last drawn.",
+		hidden = true,
+		position = 8
+	)
+	default String boardZoom()
+	{
+		return "";
+	}
+
+	/** Written when an announcement is closed; see {@link Announcements}. */
+	@ConfigItem(
+		keyName = DISMISSED_ANNOUNCEMENTS,
+		name = "Closed announcements",
+		description = "Remembers which announcements were closed on the full board.",
+		hidden = true,
+		position = 9
+	)
+	default String dismissedAnnouncements()
 	{
 		return "";
 	}

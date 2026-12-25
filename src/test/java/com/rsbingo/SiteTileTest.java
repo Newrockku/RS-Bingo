@@ -80,6 +80,24 @@ public class SiteTileTest
 		assertEquals("232K / 1M", tile(b, 3).scoreText());
 	}
 
+	/** The count on a slot: the site's size on a big tile, and readable on a small one. */
+	@Test
+	public void itemCountsStayReadable()
+	{
+		// "4/4" is about one and a half times as wide as its font size.
+		final double em = 1.5;
+		// A strip slot is 12cqw. On a 400px tile the site's own size is the bigger.
+		assertEquals(3.8 * 4, SiteTile.countSize(48, 4, em), 1e-9);
+		// On a 260px tile and down it is held at 11px, while that fits.
+		assertEquals(11, SiteTile.countSize(12 * 2.6, 2.6, em), 1e-9);
+		// On a 138px tile the site's size would be 5px. All the slot has room for instead.
+		final double small = SiteTile.countSize(12 * 1.38, 1.38, em);
+		assertTrue("only " + small + "px", small > 7);
+		assertTrue("wider than its slot", small * em <= 12 * 1.38);
+		// Never smaller than the site's, however long the text.
+		assertEquals(3.8 * 1.38, SiteTile.countSize(12 * 1.38, 1.38, 4), 1e-9);
+	}
+
 	@Test
 	public void completedCountsEverySquareAsTheSiteDoes()
 	{

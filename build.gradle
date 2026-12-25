@@ -78,6 +78,7 @@ tasks.register('preview', JavaExec) {
     systemProperty 'rs.height', findProperty('height') ?: ''
     systemProperty 'rs.clog', findProperty('clog') ?: '-1'
     systemProperty 'rs.popout', findProperty('popout') ?: ''
+    systemProperty 'rs.zoom', findProperty('zoom') ?: ''
     systemProperty 'rs.event', findProperty('event') ?: ''
     systemProperty 'rs.team', findProperty('team') ?: ''
     systemProperty 'rs.tile', findProperty('tile') ?: '0'

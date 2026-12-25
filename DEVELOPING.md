@@ -42,12 +42,13 @@ never opens a window.
 | `-Pclog=` | `-1` | Which collection-log item to open for `clog.png`, by list order. |
 | `-Pheight=` | `1000` | Frame height. A collection log runs to thousands of pixels; only what fits is drawn. |
 | `-Ppopout=` | *(none)* | Also render the pop-out window at this size, e.g. `1400x1000`, to `popout.png`. With `-Pclog`, that item is hovered and opened in it too (`popout_item.png`). |
+| `-Pzoom=` | `100` | Size of the board in the pop-out: `whole`, or a percentage of the window's width. |
 | `-Pplayer=` | *(none)* | Character to treat as logged in, so the submit controls show. |
 | `-Pimages=` | `true` | `false` renders the no-artwork fallback. |
 | `-Pout=` | `build/preview` | Where to write the PNGs. |
 
 Two things it has to do that are easy to get wrong if you rewrite it: the frame is
-undecorated (so the panel gets exactly the 225px the client gives it, not 225 plus
+undecorated (so the panel gets exactly the 242px the client gives it, not 242 plus
 window borders), and layout is forced synchronously before each capture —
 `revalidate()` only *queues* a layout pass, and nothing pumps that queue for a
 window that is never shown, so the board would otherwise render blank.
@@ -65,6 +66,11 @@ Two consequences worth keeping:
   `TileImageCache.resolve()` returns `null` for anything containing `://` or
   starting with `//`, and the cell keeps its colour fill. This is what the hub
   rejected the first submission for; `absoluteImageReferencesAreRefused()` pins it.
+- **Links to the website are built here too.** The pop-out's buttons open pages in the
+  player's browser. `SitePage` makes each address from `SITE_URL`, a page name written
+  in the enum, and the event code and team as encoded parameters. Nothing in a response
+  can send one elsewhere; `linksNeverLeaveTheSite()` pins it. For the same reason a web
+  address in an announcement is shown as text and not made into a link.
 - **The preview harness is the one caller that passes a different address.**
   `RsBingoPanel` takes the site URL as a constructor argument purely so
   `PanelPreview` can render against a local copy; the client always passes the
@@ -101,6 +107,10 @@ plugin_events.php   (X-Bingo-Token)                        -> the linked account
 submit_item.php     (source=plugin)                        -> file a submission
 submit_item.php     (source=plugin, clogItemId=...)        -> file a collection-log item
 ```
+
+The reply also carries `announcement`, what the organiser wrote under Description /
+Announcement in the event's settings, or null. The website shows it to anyone who opens
+the event, before the tiles are released too, so it is not withheld.
 
 A team's board also carries a `clog` block on Showdown events with a collection
 log, built by `pb_clog()` in plugin_board.php:
@@ -184,11 +194,29 @@ carry no `status` or `player` fields, and on a log that size that is most of it.
 
 ## Notes on the UI
 
-A RuneLite side panel is about 225px wide, so the tile "modal" is a full-panel
+A RuneLite side panel is 242px wide (`PANEL_WIDTH`, 225, and 17 for a scroll bar this
+panel does not use), so the tile "modal" is a full-panel
 view swapped in over the grid with a back button, rather than a floating dialog.
 It follows the website's modal section for section: artwork, title, tier and
 points, a progress bar, then **Description**, **Point Rates** and **Player
 Progress**.
+
+**The board view** is the dropdowns, which stay put, over everything else, which
+scrolls: `SummaryCard` (the event, the countdown, the team's figures and the button for
+the full board), the board, the collection log, then the standings, the team and the
+points, each in a card. Kept fixed, the top of the panel took half of a short client
+window. It all shares one pair of edges, 8px in from either side. The right-hand 8px
+belong to `SlimScrollBar`, which is always there and draws nothing until there is
+something to scroll. One that came and went pushed the board out of line with what was
+above it. `EvenGrid` takes the board to those edges by sharing out the pixels that
+don't divide by its columns.
+
+The line under the dropdowns is for loading and errors, and is gone otherwise. The
+minute's refresh says nothing there, or the whole panel would nudge down and back.
+
+**The client's own greys** show through wherever a stock Swing part is left as it comes.
+`Brand.dropdown` colours a dropdown, its arrow and the list it opens; `SlimScrollBar.look`
+does the same for a scroll bar, the pop-out's included. Use them for any new one.
 
 Checklist items carry three states, as the site draws them: `✓` approved, `?`
 submitted and awaiting review, `○` untouched. The middle one matters — without it
@@ -275,8 +303,9 @@ tile, so it draws that instead.
   Showdown tiles put the tier in the status box and stand the percentage and score
   on end in the bar. Item tiles show their count there, XP tiles their percentage.
   Sizes are the site's, as fractions of the tile's width (the site uses `cqw`
-  units), so a tile looks the same at any window size. Hidden tiles get the padlock,
-  and region borders sit just inside the tile.
+  units), so a tile looks the same at any window size. Hidden tiles get `Brand.lock`,
+  the plugin's own drawing where the site has an outline, which at the side panel's size
+  was a smudge. Region borders sit just inside the tile.
 - **`TileFace`** is a port of the site's js/tile-face.js and css/tile-face.css: the
   strip of item slots under an item tile's art, or filling the tile when it has none.
   The same item wanted several times is one slot with a count, a set shares a tray,
@@ -305,11 +334,29 @@ tile, so it draws that instead.
   tiers is done when it is maxed, otherwise when it is marked done
   (`BoardTile.completeOn()`). Completed tiles get the gold border
   (`--border-completed`).
-- **The header** follows the site's: the event name, then a band with the team
-  name and roster on the left and Points, Completed and Coll. Log on the right.
+- **The header** follows the site's. `WindowHeading` has the event's name, the website
+  links and the size buttons. `TeamBand` is game.html's team band: the team and roster
+  over the dropdowns, then the codeword, the figures, the Tiles and Overlay links and
+  the `MiniMap`. Under it, when there is something to say, come the `AnnouncementBar`
+  and the `HiddenNotice`. The first two are laid out by hand, because they change shape
+  with the window's width. In a narrower one the map goes first, then the figures move
+  under the team. `StackLayout` gives each its width before asking its height, which
+  wrapped text needs.
+- **The dropdowns are views of the panel's own lists** (`BoardWindow.Host`), not
+  copies. A pick in the window changes the panel's selection, and the panel's listener
+  acts on it, once. Those lists outlive the window, so `TeamBand.release()` has to let go
+  of them on every theme change and when the window closes, or each old header would be
+  kept alive.
+- **A closed announcement** is remembered by a hash of its words, one per event, in the
+  hidden `dismissedAnnouncements` setting (`Announcements`). Editing it brings it back,
+  as on the site.
+- **An item's count is the one place the tile departs from the site** (`paintCount()`).
+  The site sizes it as a share of the tile, which on a small tile came to five
+  pixels. Here it is at least 11px, or as much as its slot has room for, on a dark
+  plate instead of a soft shadow.
 - **`FramedBoard`** draws the board with the log around it. It positions its
   children by hand, tiles by `pos` and log cells on a fractional cell grid. One
-  cell's pixel size is whatever fits the whole arrangement in the window. Tile
+  cell's pixel size comes from the window and the `BoardZoom` (below). Tile
   gaps follow the site's (`clamp(3px, 6.25% of a cell, 10px)`). Group backings
   ("plates") are painted under the items, one piece per cell, edged only where they
   face out of the group.
@@ -322,6 +369,18 @@ tile, so it draws that instead.
   against the site's own output, saved in `clog_frame_layouts.json`. If the site's
   layout changes, regenerate that fixture by running the new bingo-utils.js over
   the same logs, and update the port until the test passes again.
+- **The size is `BoardZoom`**: the whole board in the window, or a percentage of the
+  size that fills its width. 100% is the default because it is what the site does.
+  Fitting everything into a wide monitor's height left tiles half the site's size
+  with empty space either side. `FramedBoard` works out its own size from the scroll
+  pane it sits in, always leaving out the scroll bar's width whether or not the bar
+  shows. Otherwise, near the size where the board just fits, the bar would narrow
+  the board, stop being needed, vanish, and widen it again.
+- **`BoardScroller`** holds a point still while the size changes: the pointer for
+  Ctrl and the wheel, the top of the view for everything else. It lays itself out at
+  once rather than waiting for Swing, because the new scroll position is in terms of
+  the new size. A refresh or a theme change keeps the place too. The choice is saved
+  in the hidden `boardZoom` setting.
 - **A tile opened in the window** gets its per-player breakdown the same way as in
   the panel. `loadTeam()` asks for the panel's open tile, or failing that the
   window's.
@@ -417,13 +476,13 @@ those tiles are blank exactly as they were before, rather than the board failing
 
 Tile art is served at full resolution — one tile on `NSM930` is 2.4MB, and the
 16-tile board totals 6.6MB. The plugin decodes each image down to the size its
-caller draws it at and caches it: 176px for tile art and the detail views, 64px for
-collection-log icons. RuneLite's shared `OkHttpClient` has a disk cache, so this
+caller draws it at and caches it: 176px for tile art in the panel, 288px for the same
+art in the pop-out (on boards up to 8 wide), 64px for collection-log icons. RuneLite's shared `OkHttpClient` has a disk cache, so this
 is a one-off per player rather than per session. It is still worth serving
 thumbnails from the site if boards get much larger.
 
-The in-memory cache is bounded by **bytes** (`TileImageCache.MAX_BYTES`, 16MB),
+The in-memory cache is bounded by **bytes** (`TileImageCache.MAX_BYTES`, 40MB),
 not by entry count. It used to hold 120 entries, which suited a board of tile art
 but not a 259-item log. That log evicted itself on every refresh and refetched most
-of its pictures each minute. A 7x7 board plus 300 icons now fits with room to
-spare, which `TileImageCacheTest` pins.
+of its pictures each minute. An 8x8 board at both sizes plus 500 icons now fits,
+which `TileImageCacheTest` pins.

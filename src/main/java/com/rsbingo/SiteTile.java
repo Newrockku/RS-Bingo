@@ -74,6 +74,13 @@ class SiteTile extends JPanel
 	private static final double ROOMY_SLOT = 15;
 	/** Kept bigger than a strip's icons: with no art a slot can be a third of the tile. */
 	private static final int BODY_ICON_DIM = 128;
+	/**
+	 * Boards wider than this have tiles too small to need the bigger copy of their art,
+	 * and enough of them that keeping it would push the rest out of the cache.
+	 */
+	private static final int LARGE_ART_COLS = 8;
+	/** An item's count is at least this many pixels tall wherever it fits its slot. */
+	private static final double COUNT_MIN_PX = 11;
 
 	private final BoardModels.BoardTile tile;
 	private final BoardModels.Board board;
@@ -126,7 +133,7 @@ class SiteTile extends JPanel
 
 		if (art != null)
 		{
-			images.get(art, img ->
+			images.get(art, board.cols <= LARGE_ART_COLS ? TileImageCache.LARGE_DIM : TileImageCache.MAX_DIM, img ->
 			{
 				this.image = img;
 				repaint();
@@ -777,19 +784,40 @@ class SiteTile extends JPanel
 		}
 	}
 
-	/** "2/5" in a slot's bottom right corner, outlined because it sits on the picture. */
+	/**
+	 * "2/5" in a slot's bottom right corner.
+	 *
+	 * The site's size where that can be read. On a small tile it comes to five or six
+	 * pixels, so there it takes as much of the slot as it needs instead. It sits on a
+	 * dark plate rather than the site's soft shadow, which at these sizes is thicker
+	 * than the figures and fills them in.
+	 */
 	private static void paintCount(Graphics2D g, String text, double x, double y, double side, double cq)
 	{
-		final Font font = bold(Math.max(3.8 * cq, side * 0.24));
-		final float tx = (float) (x + side * 0.94 - width(text, font, g.getFontRenderContext()));
-		final float ty = (float) (y + side * 0.95 - capHeight(g, font) * 0.12);
-		final Shape outline = font.createGlyphVector(g.getFontRenderContext(), text).getOutline(tx, ty);
-		g.setColor(new Color(0, 0, 0, 200));
-		g.setStroke(new BasicStroke((float) Math.max(2, cq * 1.1), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-		g.draw(outline);
-		g.setColor(Brand.TEXT_BRIGHT);
-		g.setFont(font);
-		g.drawString(text, tx, ty);
+		final Font font = bold(countSize(side, cq, width(text, bold(100), g.getFontRenderContext()) / 100));
+		final double cap = capHeight(g, font);
+		final double pad = Math.max(1.5, cap * 0.25);
+		final double w = width(text, font, g.getFontRenderContext()) + pad * 2;
+		final double h = cap + pad * 2;
+		// Inside the slot's one pixel border.
+		final double left = x + side - 1 - w;
+		final double top = y + side - 1 - h;
+		g.setColor(new Color(0, 0, 0, 205));
+		g.fill(new RoundRectangle2D.Double(left, top, w, h, ARC_SM, ARC_SM));
+		drawCentered(g, text, font, Brand.TEXT_BRIGHT, left, top, w, h);
+	}
+
+	/**
+	 * The count's font size in pixels.
+	 *
+	 * @param emWidth how wide the text is, as a multiple of its font size
+	 */
+	static double countSize(double side, double cq, double emWidth)
+	{
+		final double site = Math.max(3.8 * cq, side * 0.24);
+		// The padding above, at its narrowest, and the slot's border.
+		final double fits = (side - 5) / emWidth;
+		return Math.max(site, Math.min(COUNT_MIN_PX, fits));
 	}
 
 	/** The same box with a one pixel line's centre on its edge, as an inset shadow sits. */
@@ -801,40 +829,21 @@ class SiteTile extends JPanel
 
 	// ── Hidden tiles ────────────────────────────────────────────────────────
 
-	/** game.html's .tile-locked: a faint padlock over "HIDDEN", and nothing else. */
+	/** game.html's .tile-locked: a padlock over "HIDDEN", and nothing else. The lock is the plugin's own. */
 	private void paintLocked(Graphics2D g, int w, int h)
 	{
 		final double pad = w * 0.05;
 		final double cw = w - 2 - pad * 2;
 		final double cq = cw / 100.0;
-		final double icon = Math.max(19.2, Math.min(32, 4 * cq));
+		final int lock = 2 * (int) Math.round(Math.max(19.2, Math.min(32, 4 * cq)) * 0.42);
+		final int icon = Brand.lockHeight(lock);
 		final double labelPx = Math.max(8.8, Math.min(12, 2.5 * cq));
 		final Font font = plain(labelPx);
 		final double labelH = labelPx * 1.2;
 		final double total = icon + 6 + labelH;
-		final double top = (h - total) / 2.0;
-		final double left = (w - icon) / 2.0;
+		final int top = (int) Math.round((h - total) / 2);
 
-		final Graphics2D lg = (Graphics2D) g.create();
-		try
-		{
-			// Drawn in the icon's own 24-unit box, from the same outline the site uses.
-			lg.translate(left, top);
-			lg.scale(icon / 24.0, icon / 24.0);
-			lg.setColor(Brand.alpha(Brand.TEXT_MAIN, 0.35f));
-			lg.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			lg.draw(new RoundRectangle2D.Double(3, 11, 18, 11, 4, 4));
-			final Path2D shackle = new Path2D.Double();
-			shackle.moveTo(7, 11);
-			shackle.lineTo(7, 7);
-			shackle.append(new Arc2D.Double(7, 2, 10, 10, 180, -180, Arc2D.OPEN), true);
-			shackle.lineTo(17, 11);
-			lg.draw(shackle);
-		}
-		finally
-		{
-			lg.dispose();
-		}
+		Brand.lock(g, (w - lock) / 2, top, lock);
 
 		// Uppercase with a little tracking, drawn a letter at a time.
 		final String label = "HIDDEN";

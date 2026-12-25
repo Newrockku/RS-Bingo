@@ -82,19 +82,17 @@ final class Text
 	 */
 	static String untilRelease(String iso, java.time.Instant now)
 	{
-		if (iso == null || iso.trim().isEmpty())
-		{
-			return null;
-		}
-		try
-		{
-			final long millis = java.time.Instant.parse(iso.trim()).toEpochMilli() - now.toEpochMilli();
-			return millis > 0 ? duration(millis) : null;
-		}
-		catch (java.time.format.DateTimeParseException e)
-		{
-			return null;
-		}
+		final java.time.Instant at = parseInstant(iso);
+		return at != null && at.isAfter(now) ? duration(at.toEpochMilli() - now.toEpochMilli()) : null;
+	}
+
+	/** "Jan 2, 2027, 2:00 PM" where the reader is, as the site writes it. Null when it cannot be read. */
+	static String moment(String iso, java.time.ZoneId zone, java.util.Locale locale)
+	{
+		final java.time.Instant at = parseInstant(iso);
+		return at == null ? null : java.time.format.DateTimeFormatter
+			.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
+			.withLocale(locale).withZone(zone).format(at);
 	}
 
 	static String duration(long millis)
@@ -128,7 +126,9 @@ final class Text
 		}
 		try
 		{
-			return java.time.Instant.parse(iso.trim());
+			// Not Instant.parse(): on Java 11, which plugins are built for, that only takes
+			// a time ending in Z, and the site has sent some ending in +00:00.
+			return java.time.OffsetDateTime.parse(iso.trim()).toInstant();
 		}
 		catch (java.time.format.DateTimeParseException e)
 		{

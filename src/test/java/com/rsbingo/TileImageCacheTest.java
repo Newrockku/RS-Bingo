@@ -38,6 +38,23 @@ public class TileImageCacheTest
 		assertTrue(cache.cachedBytes() <= TileImageCache.MAX_BYTES);
 	}
 
+	/** The side panel and the pop-out each keep their own size of the same art. */
+	@Test
+	public void aBigBoardFitsAtBothSizesWithItsLog()
+	{
+		final TileImageCache cache = new TileImageCache(null);
+		for (int i = 0; i < 64; i++)
+		{
+			cache.store("tile" + i, square(TileImageCache.MAX_DIM));
+			cache.store("large" + i, square(TileImageCache.LARGE_DIM));
+		}
+		for (int i = 0; i < 500; i++)
+		{
+			cache.store("icon" + i, square(TileImageCache.ICON_DIM));
+		}
+		assertEquals("nothing evicted", 628, cache.cachedCount());
+	}
+
 	@Test
 	public void overBudgetDropsTheLeastRecentlyUsed()
 	{

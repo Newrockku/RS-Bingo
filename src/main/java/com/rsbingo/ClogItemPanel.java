@@ -41,7 +41,7 @@ class ClogItemPanel extends JPanel
 	private final javax.swing.JTextPane title;
 	private final JLabel setName = new JLabel();
 	private final JLabel imageLabel = new JLabel();
-	private final JTextArea status = Brand.wrapping(FontManager.getRunescapeSmallFont(), Brand.TEXT_DIM);
+	private final javax.swing.JTextPane status = TileDetailPanel.centeredPane(FontManager.getRunescapeSmallFont(), Brand.TEXT_DIM);
 	private final JLabel worth = new JLabel();
 
 	private final JLabel setHeading = Brand.sectionLabel("Set");
@@ -82,7 +82,7 @@ class ClogItemPanel extends JPanel
 
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(Brand.BG_TILE);
-		setBorder(BorderFactory.createEmptyBorder(6, Brand.PAD, 10, Brand.PAD));
+		setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
 
 		final JButton back = Brand.button("< Back to board", Brand.TEXT_BRIGHT);
 		back.setFont(Brand.bold(14f));
@@ -96,6 +96,7 @@ class ClogItemPanel extends JPanel
 		setName.setForeground(Brand.TEXT_DIM);
 
 		imageLabel.setHorizontalAlignment(SwingConstants.CENTER);
+		status.setBorder(null);
 		imageLabel.setBorder(BorderFactory.createEmptyBorder(6, 0, 8, 0));
 
 		worth.setFont(Brand.bold(13f));
@@ -141,10 +142,9 @@ class ClogItemPanel extends JPanel
 
 		applyPicture(item, sameItem);
 
-		Brand.setWrapped(status, item.statusText());
 		status.setForeground(item.obtained() ? Brand.COMPLETED : item.pending() ? Brand.ACCENT : Brand.TEXT_DIM);
 		status.setFont(item.obtained() ? Brand.bold(12f) : FontManager.getRunescapeSmallFont());
-		centreText(status);
+		TileDetailPanel.setCentered(status, item.statusText());
 
 		worth.setText(item.pts + (item.pts == 1 ? " PT" : " PTS"));
 
@@ -293,15 +293,6 @@ class ClogItemPanel extends JPanel
 	private boolean stillShowing(BoardModels.ClogItem item)
 	{
 		return showing != null && item.id != null && item.id.equals(showing.id);
-	}
-
-	/** A JTextArea cannot centre its lines; one short line can at least be inset to sit centred. */
-	private static void centreText(JTextArea area)
-	{
-		final int textWidth = area.getFontMetrics(area.getFont()).stringWidth(area.getText());
-		final int inset = Math.max(0, (Brand.CONTENT_WIDTH - textWidth) / 2);
-		area.setBorder(BorderFactory.createEmptyBorder(0, inset, 0, 0));
-		area.setSize(Brand.CONTENT_WIDTH, Short.MAX_VALUE);
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package com.rsbingo;
 
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -11,6 +12,7 @@ import java.awt.Shape;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,24 +21,28 @@ import java.util.Map;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.Scrollable;
+import javax.swing.SwingUtilities;
 
 /**
  * The board at full size with the collection log arranged around it, as game.html
  * draws it: the pop-out window's main area.
  *
- * Everything scales with the space it is given. {@link ClogFrameLayout} places the
- * log in cells; one cell's size in pixels is whatever lets the whole arrangement fit,
- * and the board takes the square the layout leaves for it. With no log, or one too
- * big to frame, the board fills the space alone.
+ * Everything scales together. {@link ClogFrameLayout} places the log in cells, and the
+ * board takes the square the layout leaves for it; with no log, or one too big to
+ * frame, the board is alone. One cell's size in pixels comes from the space and the
+ * {@link BoardZoom}: whatever lets the whole arrangement fit, or whatever makes it as
+ * wide as the space (or a share of that), with {@link BoardScroller} scrolling the rest.
  *
  * Tiles ({@link SiteTile}) and log items ({@link ClogCell}) are all children of this
  * one panel, placed by hand, so that one under the pointer can grow over its
  * neighbours the way the site's do on hover.
  */
-class FramedBoard extends JPanel
+class FramedBoard extends JPanel implements Scrollable
 {
 	/** Clear space around the whole arrangement. */
-	private static final int MARGIN = 14;
+	static final int MARGIN = 14;
 	/** Each log item is inset this share of its cell on every side, as the site's --pad. */
 	private static final double CELL_PAD = 0.07;
 	/** .grid-container's gap, reached once tiles are the size the site frames them at. */
@@ -46,6 +52,8 @@ class FramedBoard extends JPanel
 	private static final double CELL_ZOOM = 1.12;
 	/** A group backing's outer corners: --radius-md. */
 	private static final int PLATE_RADIUS = 3;
+	/** One arrow press or a third of a wheel notch, in pixels. */
+	private static final int SCROLL_STEP = 40;
 
 	private final TileImageCache images;
 	private final RsBingoConfig config;
@@ -55,6 +63,7 @@ class FramedBoard extends JPanel
 
 	private BoardModels.Board board;
 	private ClogFrameLayout layout;
+	private BoardZoom zoom = BoardZoom.WHOLE;
 	private Map<BoardModels.ClogGroup, List<ClogFrameLayout.Plate>> platesByGroup = Collections.emptyMap();
 	/** In board order. */
 	private final List<SiteTile> tiles = new ArrayList<>();
@@ -163,6 +172,132 @@ class FramedBoard extends JPanel
 		return Collections.unmodifiableList(tiles);
 	}
 
+	/** Where a tile sits, as of the last layout and not grown under the pointer. Null when there is none. */
+	Rectangle tileBounds(int pos)
+	{
+		for (SiteTile t : tiles)
+		{
+			if (t.tile().pos == pos)
+			{
+				return new Rectangle(t == zoomed ? zoomBase : t.getBounds());
+			}
+		}
+		return null;
+	}
+
+	// ── Size ────────────────────────────────────────────────────────────────
+
+	/** Draw at this size from the next layout on. */
+	void setZoom(BoardZoom zoom)
+	{
+		this.zoom = zoom;
+		revalidate();
+		repaint();
+	}
+
+	/** How many cells across, or tiles when there is no log. Everything is measured in these. */
+	private double unitsW()
+	{
+		return layout != null ? layout.cols : board == null ? 1 : Math.max(1, board.cols);
+	}
+
+	private double unitsH()
+	{
+		return layout != null ? layout.rows : board == null ? 1 : Math.max(1, board.rows);
+	}
+
+	/** One unit's pixels when the arrangement is as wide as the window. */
+	private double unitAtFullWidth()
+	{
+		final JScrollPane pane = pane();
+		if (pane == null)
+		{
+			return Math.max(1, getWidth() - MARGIN * 2) / unitsW();
+		}
+		// Room for the scroll bar is left out whether or not it shows. Otherwise its
+		// coming would narrow the board, the shorter board would not need it, and its
+		// going would widen the board again.
+		return Math.max(1, pane.getWidth() - pane.getVerticalScrollBar().getPreferredSize().width - MARGIN * 2) / unitsW();
+	}
+
+	private double unitNow()
+	{
+		if (!zoom.whole())
+		{
+			return unitAtFullWidth() * zoom.share();
+		}
+		final JScrollPane pane = pane();
+		final double w = pane == null ? getWidth() : pane.getWidth();
+		final double h = pane == null ? getHeight() : pane.getHeight();
+		return Math.min(Math.max(1, w - MARGIN * 2) / unitsW(), Math.max(1, h - MARGIN * 2) / unitsH());
+	}
+
+	/** The size on screen in percent of the window's width, whichever way it was chosen. */
+	int showingPercent()
+	{
+		final int p = (int) Math.round(unitNow() / unitAtFullWidth() * 100);
+		// The whole board needs no scroll bar, so in a tall window it is a hair wider.
+		return zoom.whole() ? Math.min(100, p) : p;
+	}
+
+	private JScrollPane pane()
+	{
+		return (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
+	}
+
+	@Override
+	public Dimension getPreferredSize()
+	{
+		final double u = unitNow();
+		return new Dimension((int) Math.round(unitsW() * u) + MARGIN * 2, (int) Math.round(unitsH() * u) + MARGIN * 2);
+	}
+
+	@Override
+	public Dimension getPreferredScrollableViewportSize()
+	{
+		return getPreferredSize();
+	}
+
+	/** As wide as the window while it fits in it, so it sits in the middle. */
+	@Override
+	public boolean getScrollableTracksViewportWidth()
+	{
+		return zoom.whole() || getParent() == null || getPreferredSize().width <= getParent().getWidth();
+	}
+
+	@Override
+	public boolean getScrollableTracksViewportHeight()
+	{
+		return zoom.whole() || getParent() == null || getPreferredSize().height <= getParent().getHeight();
+	}
+
+	@Override
+	public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction)
+	{
+		return SCROLL_STEP;
+	}
+
+	/** A page, less a little of the last one to keep your place by. */
+	@Override
+	public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction)
+	{
+		return Math.max(SCROLL_STEP, (orientation == javax.swing.SwingConstants.VERTICAL ? visible.height : visible.width) - SCROLL_STEP);
+	}
+
+	/** Where a point falls on the arrangement as of the last layout: 0,0 its top left, 1,1 its bottom right. */
+	Point2D shareAt(double x, double y)
+	{
+		return new Point2D.Double(
+			unit <= 0 ? 0 : (x - originX) / (unitsW() * unit),
+			unit <= 0 ? 0 : (y - originY) / (unitsH() * unit));
+	}
+
+	/** The other way round. */
+	Point2D pointAt(Point2D share)
+	{
+		return new Point2D.Double(originX + share.getX() * unitsW() * unit, originY + share.getY() * unitsH() * unit);
+	}
+
 	/** Where the board itself sits, as of the last layout. */
 	Rectangle boardBounds()
 	{
@@ -240,20 +375,16 @@ class FramedBoard extends JPanel
 
 		final int cols = Math.max(1, board.cols);
 		final int rows = Math.max(1, board.rows);
-		final double availW = Math.max(1, getWidth() - MARGIN * 2);
-		final double availH = Math.max(1, getHeight() - MARGIN * 2);
 
 		// Everything in units of one log cell, or of one tile when there is no log.
-		final double unitsW = layout != null ? layout.cols : cols;
-		final double unitsH = layout != null ? layout.rows : rows;
 		final double boardX = layout != null ? layout.boardX : 0;
 		final double boardY = layout != null ? layout.boardY : 0;
 		final double boardW = layout != null ? layout.boardSize : cols;
 		final double boardH = layout != null ? layout.boardSize : rows;
 
-		unit = Math.min(availW / unitsW, availH / unitsH);
-		originX = MARGIN + (availW - unitsW * unit) / 2;
-		originY = MARGIN + (availH - unitsH * unit) / 2;
+		unit = unitNow();
+		originX = (getWidth() - unitsW() * unit) / 2;
+		originY = (getHeight() - unitsH() * unit) / 2;
 
 		// The site's 10px at the size it frames tiles at (160px and up), shrinking
 		// with them below that so a small window is not mostly gutter.
@@ -435,13 +566,15 @@ class FramedBoard extends JPanel
 			final int h = nm.getHeight() + (grouped ? sm.getHeight() : 0) + padY * 2;
 
 			final int cx = (int) Math.round(originX + (cell.x + 0.5) * unit);
+			// Inside the part of the board that is scrolled into view.
+			final Rectangle seen = getVisibleRect();
 			int y = (int) Math.round(originY + cell.y * unit) - 6 - h;
-			if (y < 2)
+			if (y < seen.y + 2)
 			{
-				// Nowhere to go above the top row inside the window: below it instead.
+				// Nowhere to go above the item inside the window: below it instead.
 				y = (int) Math.round(originY + (cell.y + 1) * unit) + 6;
 			}
-			final int x = Math.max(2, Math.min(getWidth() - w - 2, cx - w / 2));
+			final int x = Math.max(seen.x + 2, Math.min(seen.x + seen.width - w - 2, cx - w / 2));
 
 			final RoundRectangle2D box = new RoundRectangle2D.Float(x, y, w, h, 4, 4);
 			g.setColor(Brand.BG_TILE);

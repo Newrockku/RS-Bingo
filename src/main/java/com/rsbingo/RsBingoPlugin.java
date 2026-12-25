@@ -143,7 +143,7 @@ public class RsBingoPlugin extends Plugin
 	{
 		panel = new RsBingoPanel(api, images, config, RsBingoConfig.SITE_URL,
 			this::loadEvent, this::rememberTeam,
-			this::applyTheme, this::switchEvent, this::rosterLoaded,
+			this::applyTheme, this::switchEvent, this::rosterLoaded, this::remember,
 			drawManager::requestNextFrameListener);
 	}
 
@@ -518,6 +518,12 @@ public class RsBingoPlugin extends Plugin
 		{
 			configManager.setConfiguration(RsBingoConfig.GROUP, "selectedTeam", team);
 		}
+	}
+
+	/** One of the full board's own hidden settings. */
+	private void remember(String key, String value)
+	{
+		configManager.setConfiguration(RsBingoConfig.GROUP, key, value);
 	}
 
 	private void scheduleRefresh()

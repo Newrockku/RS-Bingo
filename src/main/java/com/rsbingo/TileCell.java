@@ -190,7 +190,7 @@ class TileCell extends JPanel
 				final int tw = g.getFontMetrics().stringWidth(badge);
 				// Sits above the progress bar rather than through it.
 				drawOutlined(g, badge, w - tw - 3, h - BAR_HEIGHT - 4,
-					badgeIsFinished() ? Brand.COMPLETED : Color.WHITE);
+					badgeIsFinished() ? Brand.COMPLETED : Brand.TEXT_BRIGHT);
 			}
 		}
 		finally
@@ -309,58 +309,11 @@ class TileCell extends JPanel
 		return tile.done ? 1f : 0f;
 	}
 
-	/**
-	 * A padlock, centred.
-	 *
-	 * Proportions matter more than detail at this size: a 7x7 board gives each cell
-	 * about 26px. Two things decide whether it reads as a lock — the shackle is
-	 * clearly narrower than the body, and it is a true semicircle on short stems.
-	 * Drawn from a bounding box taller than it is wide, the arc comes out as a
-	 * pointed arch and the whole thing looks like a handbag.
-	 */
+	/** A padlock, centred, or half a pixel off it: see {@link Brand#lock}. */
 	private static void paintLock(Graphics2D g, int w, int h)
 	{
-		final int min = Math.min(w, h);
-
-		final int bodyW = Math.max(7, Math.round(min * 0.44f));
-		final int bodyH = Math.max(5, Math.round(min * 0.30f));
-		final int stem = Math.max(1, Math.round(min * 0.06f));
-
-		// Widths are kept the same parity so that halving the difference is exact.
-		// Centring the two independently leaves the shackle half a pixel off the
-		// body whenever the cell width makes their parities differ, which at 26px is
-		// plainly visible as a lopsided lock.
-		int shackleW = Math.max(4, Math.round(bodyW * 0.62f));
-		if (((bodyW - shackleW) & 1) != 0)
-		{
-			shackleW++;
-		}
-
-		// Semicircle: a bounding box as tall as it is wide, swept 0-180, is a half
-		// circle of height shackleW/2.
-		final int arcH = shackleW;
-		final int shackleTotal = (arcH / 2) + stem;
-
-		final int totalH = bodyH + shackleTotal;
-		final int bodyY = (h - totalH) / 2 + shackleTotal;
-		final int bodyX = (w - bodyW) / 2;
-		// Derived from the body, not from the cell, so the two always share a centre.
-		final int shackleX = bodyX + ((bodyW - shackleW) / 2);
-		final int arcTop = bodyY - shackleTotal;
-
-		g.setColor(Brand.TEXT_DIM);
-
-		final java.awt.Stroke previous = g.getStroke();
-		g.setStroke(new java.awt.BasicStroke(Math.max(1f, min / 16f),
-			java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_MITER));
-		g.drawArc(shackleX, arcTop, shackleW, arcH, 0, 180);
-		// Stems from the arc's ends down onto the body.
-		final int stemTop = arcTop + arcH / 2;
-		g.drawLine(shackleX, stemTop, shackleX, bodyY);
-		g.drawLine(shackleX + shackleW, stemTop, shackleX + shackleW, bodyY);
-		g.setStroke(previous);
-
-		g.fillRoundRect(bodyX, bodyY, bodyW, bodyH, 2, 2);
+		final int width = 2 * Math.max(4, Math.round(Math.min(w, h) * 0.24f));
+		Brand.lock(g, (w - width) / 2, (h - Brand.lockHeight(width)) / 2, width);
 	}
 
 	/**

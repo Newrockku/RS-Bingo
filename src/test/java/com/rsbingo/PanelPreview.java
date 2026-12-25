@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import net.runelite.client.ui.laf.RuneLiteLAF;
 import okhttp3.OkHttpClient;
 
 /**
@@ -56,6 +57,9 @@ public class PanelPreview
 			System.exit(1);
 		}
 
+		// The client's own look: without it buttons and scroll bars are drawn as plain Java's.
+		SwingUtilities.invokeAndWait(RuneLiteLAF::setup);
+
 		final OkHttpClient http = new OkHttpClient();
 		final RsBingoApi api = new RsBingoApi(http, new Gson());
 		final TileImageCache images = new TileImageCache(http);
@@ -92,6 +96,17 @@ public class PanelPreview
 				return team;
 			}
 
+			@Override
+			public String boardZoom()
+			{
+				return property("rs.zoom", "");
+			}
+
+			@Override
+			public String theme()
+			{
+				return property("rs.theme", "");
+			}
 		};
 
 		// Palette has to be in place before the panel is built: components read Brand
@@ -122,7 +137,7 @@ public class PanelPreview
 		// caller that passes anything else, so a local copy of the site can be rendered.
 		SwingUtilities.invokeAndWait(() -> holder[0] = new RsBingoPanel(
 			api, images, config, url, () -> { }, t -> { }, t -> { }, e -> { },
-			latest::set, onFrame -> { }));
+			latest::set, (key, value) -> { }, onFrame -> { }));
 		final RsBingoPanel panel = holder[0];
 
 		// There is no game client here, so the logged-in character has to be supplied
@@ -140,6 +155,9 @@ public class PanelPreview
 			Thread.sleep(1500);
 		}
 
+		// For the theme dropdown, as the plugin fills it at start-up.
+		api.fetchThemes(url, panel::setThemes);
+
 		final String asPlayer = property("rs.player", "");
 		if (!asPlayer.isEmpty())
 		{
@@ -152,16 +170,17 @@ public class PanelPreview
 		SwingUtilities.invokeAndWait(() ->
 		{
 			// Undecorated, so the content pane is exactly the frame's width and the
-			// panel renders at the 225px the client actually gives it.
+			// panel renders at the width the client actually gives it: 242px, which is
+			// PANEL_WIDTH and the room PluginPanel allows for a scroll bar of its own.
 			frame.setUndecorated(true);
 			frame.getContentPane().add(panel);
 			// Width is overridable so the panel can be rendered at sidebar widths other
-			// than the 225 the plugin assumes — which is where layout that is pinned to
-			// a constant rather than to the width it is given shows up.
+			// than that, which is where layout that is pinned to a constant rather than to
+			// the width it is given shows up.
 			// Height too: a collection log runs to thousands of pixels, and only what
 			// fits in the frame is drawn.
 			frame.setSize(Integer.parseInt(property("rs.width",
-				String.valueOf(RsBingoPanel.PANEL_WIDTH))),
+				String.valueOf(RsBingoPanel.PANEL_WIDTH + RsBingoPanel.SCROLLBAR_WIDTH))),
 				Integer.parseInt(property("rs.height", String.valueOf(HEIGHT))));
 			frame.addNotify();
 			frame.validate();
@@ -195,11 +214,10 @@ public class PanelPreview
 			final BoardWindow[] window = new BoardWindow[1];
 			SwingUtilities.invokeAndWait(() ->
 			{
-				window[0] = new BoardWindow(images, config, url, new NoSubmit(), () -> { });
+				window[0] = panel.buildPopout();
 				window[0].setUndecorated(true);
 				window[0].setSize(Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));
 				window[0].addNotify();
-				window[0].showBoard(latest.get());
 				window[0].validate();
 			});
 			Thread.sleep(showImages ? 3000 : 250);
@@ -310,35 +328,6 @@ public class PanelPreview
 			{
 				collect(child, type, found);
 			}
-		}
-	}
-
-	/** The pop-out's submit controls stay hidden: there is no game here to screenshot. */
-	private static class NoSubmit implements TileDetailPanel.Submitter
-	{
-		@Override
-		public String submittingAs()
-		{
-			return null;
-		}
-
-		@Override
-		public boolean canSubmit()
-		{
-			return false;
-		}
-
-		@Override
-		public void submit(BoardModels.BoardTile tile, BoardModels.SubmitOption option,
-						   java.util.function.Consumer<String> onStatus)
-		{
-		}
-
-		@Override
-		public void submitClog(BoardModels.ClogItem item, BoardModels.ClogGroup group,
-							   java.util.function.Consumer<String> onStatus,
-							   java.util.function.Consumer<Boolean> onDone)
-		{
 		}
 	}
 

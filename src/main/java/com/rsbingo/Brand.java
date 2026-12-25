@@ -11,6 +11,7 @@ import java.awt.RenderingHints;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
 import javax.swing.text.DefaultCaret;
@@ -192,13 +193,13 @@ final class Brand
 
 	/** RuneLite's fixed side-panel width. */
 	static final int PANEL_WIDTH = 225;
-	/** Outer insets used by both cards, per side. */
+	/** Inner insets used by the cards, per side. */
 	static final int PAD = 4;
-	/** The vertical scrollbar, which is always allowed for so text never reflows. */
+	/** The vertical scrollbar, which is always there so text never reflows, and the margin opposite it. */
 	static final int SCROLLBAR = 8;
 
-	/** Full width for a standalone block: the panel less padding and the scrollbar. */
-	static final int CONTENT_WIDTH = PANEL_WIDTH - (PAD * 4) - SCROLLBAR;
+	/** Full width for a standalone block: the panel less its margins and the card's own insets. */
+	static final int CONTENT_WIDTH = PANEL_WIDTH - (SCROLLBAR * 2) - (PAD * 2);
 
 	/** The same less a row's own padding. */
 	static final int ROW_WIDTH = CONTENT_WIDTH - (PAD * 2);
@@ -449,6 +450,140 @@ final class Brand
 	static Font site(boolean bold, double size)
 	{
 		return new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, 1).deriveFont((float) Math.max(1, size));
+	}
+
+	/** Letter-spaced, as the site's uppercase headings and captions are. */
+	static Font tracked(Font font, float tracking)
+	{
+		return font.deriveFont(java.util.Collections.singletonMap(java.awt.font.TextAttribute.TRACKING, tracking));
+	}
+
+	/**
+	 * The padlock on a tile that is still hidden, in the theme's accent: a body lit from
+	 * above with a keyhole through it, under a round shackle. Muted, since a hidden board is
+	 * forty-nine of them.
+	 */
+	static void lock(Graphics2D g, int x, int y, int width)
+	{
+		lock(g, x, y, width, blend(BG_WELL, ACCENT, 0.78f), blend(BG_WELL, ACCENT, 0.42f));
+	}
+
+	/**
+	 * Every edge is on a whole pixel. The side panel's are fourteen pixels wide, and half a
+	 * pixel out at that size is a grey smear down one side.
+	 *
+	 * @param width the body's, which is the widest part. Even, so there is a middle.
+	 */
+	static void lock(Graphics2D graphics, int x, int y, int width, Color top, Color bottom)
+	{
+		final int shackle = 2 * Math.round(width * 0.36f);
+		final int rise = lockRise(width);
+		final int body = lockHeight(width) - rise;
+		final double thick = width < 10 ? 1.5 : Math.max(2, Math.round(width * 0.14f));
+		final double middle = x + width / 2.0;
+
+		final Graphics2D g = (Graphics2D) graphics.create();
+		try
+		{
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+
+			final double r = (shackle - thick) / 2;
+			final java.awt.geom.Path2D hoop = new java.awt.geom.Path2D.Double();
+			hoop.moveTo(middle - r, y + rise);
+			hoop.append(new java.awt.geom.Arc2D.Double(middle - r, y + thick / 2, r * 2, r * 2, 180, -180, java.awt.geom.Arc2D.OPEN), true);
+			hoop.lineTo(middle + r, y + rise);
+			g.setColor(blend(top, bottom, 0.35f));
+			g.setStroke(new java.awt.BasicStroke((float) thick, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_ROUND));
+			g.draw(hoop);
+
+			final int hole = 2 * Math.max(1, Math.round(width * 0.11f));
+			final int slot = 2 * Math.max(1, Math.round(width * 0.05f));
+			final int holeY = y + rise + Math.round(body * 0.22f);
+			final java.awt.geom.Area shape = new java.awt.geom.Area(
+				new java.awt.geom.RoundRectangle2D.Double(x, y + rise, width, body, width * 0.36, width * 0.36));
+			shape.subtract(new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(middle - hole / 2.0, holeY, hole, hole)));
+			shape.subtract(new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(
+				middle - slot / 2.0, holeY + hole / 2.0, slot, Math.round(body * 0.42f))));
+			g.setPaint(new java.awt.GradientPaint(0, y + rise, top, 0, y + rise + body, bottom));
+			g.fill(shape);
+		}
+		finally
+		{
+			g.dispose();
+		}
+	}
+
+	/** How far the shackle stands above the body. */
+	private static int lockRise(int width)
+	{
+		return Math.round(width * 0.36f) + Math.max(1, Math.round(width * 0.08f));
+	}
+
+	/** Shackle and all, for a lock this wide. */
+	static int lockHeight(int width)
+	{
+		return lockRise(width) + Math.round(width * 0.74f);
+	}
+
+	/** The same lock in one colour, to go in a line of text. */
+	static javax.swing.Icon lockIcon(int width, Color ink)
+	{
+		return new javax.swing.Icon()
+		{
+			@Override
+			public void paintIcon(Component c, Graphics graphics, int x, int y)
+			{
+				lock((Graphics2D) graphics, x, y, width, ink, ink);
+			}
+
+			@Override
+			public int getIconWidth()
+			{
+				return width;
+			}
+
+			@Override
+			public int getIconHeight()
+			{
+				return lockHeight(width);
+			}
+		};
+	}
+
+	/**
+	 * Puts a dropdown in the theme's colours: the box, its arrow, and the list it opens.
+	 * Left alone, all but the box keep the client's greys. Call it again after a change of
+	 * theme.
+	 */
+	static void dropdown(JComboBox<?> box)
+	{
+		box.setBackground(BG_WELL);
+		box.setForeground(TEXT_BRIGHT);
+
+		// The client's look-and-feel is FlatLaf, which reads these off the component. Any
+		// other would pass them by.
+		final java.util.Map<String, Object> style = new java.util.HashMap<>();
+		style.put("buttonBackground", BG_WELL);
+		style.put("buttonArrowColor", ACCENT);
+		style.put("buttonHoverArrowColor", TEXT_BRIGHT);
+		style.put("buttonPressedArrowColor", TEXT_BRIGHT);
+		style.put("popupBackground", BG_WELL);
+		box.putClientProperty("FlatLaf.style", style);
+
+		final javax.accessibility.Accessible popup = box.getUI().getAccessibleChild(box, 0);
+		if (popup instanceof javax.swing.plaf.basic.ComboPopup)
+		{
+			final javax.swing.JList<?> list = ((javax.swing.plaf.basic.ComboPopup) popup).getList();
+			list.setBackground(BG_WELL);
+			list.setForeground(TEXT_MAIN);
+			list.setSelectionBackground(blend(BG_WELL, ACCENT, 0.28f));
+			list.setSelectionForeground(TEXT_BRIGHT);
+		}
+		if (popup instanceof javax.swing.JComponent)
+		{
+			((javax.swing.JComponent) popup).setBorder(BorderFactory.createLineBorder(blend(BORDER, ACCENT, 0.3f)));
+		}
 	}
 
 	/**

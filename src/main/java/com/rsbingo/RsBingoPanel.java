@@ -11,11 +11,12 @@ import java.awt.GridLayout;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.JButton;
+import javax.swing.ComboBoxModel;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -29,6 +30,7 @@ import javax.swing.JTextArea;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.client.util.LinkBrowser;
 
 /**
  * Side panel: event code, team dropdown, the board grid, and — swapped in over it —
@@ -42,7 +44,7 @@ class RsBingoPanel extends PluginPanel
 
 	private static final int CELL_GAP = 3;
 	/** Panel width less this class's insets and the scrollbar. */
-	private static final int GRID_WIDTH = PANEL_WIDTH - (Brand.PAD * 2) - Brand.SCROLLBAR;
+	private static final int GRID_WIDTH = PANEL_WIDTH - (Brand.SCROLLBAR * 2);
 
 	private final RsBingoApi api;
 	private final RsBingoConfig config;
@@ -52,6 +54,8 @@ class RsBingoPanel extends PluginPanel
 	private final Runnable onEventCodeChanged;
 	private final Consumer<String> onTeamSelected;
 	private final Consumer<BoardModels.Theme> onThemeSelected;
+	/** Writes one of the full board's own hidden settings: its key, then its value. */
+	private final BiConsumer<String, String> onRemember;
 	private final Consumer<String> onEventSelected;
 
 	/** Told about every board that arrives, whichever request fetched it. */
@@ -67,13 +71,11 @@ class RsBingoPanel extends PluginPanel
 
 	private final JComboBox<BoardModels.TeamSummary> teamBox = new JComboBox<>();
 	/**
-	 * Wraps rather than clips. This line doubles as the error channel, and a
-	 * JLabel cut "Secure connection to rs-bingo.com failed. Check your system
+	 * What is loading, or what went wrong; out of the way when there is nothing to say.
+	 * Wraps rather than clips: a JLabel cut "Secure connection to rs-bingo.com failed. Check your system
 	 * clock..." off at "Ch...", hiding every part that said what to do.
 	 */
 	private final JTextArea statusLabel = Brand.wrapping(FontManager.getRunescapeSmallFont(), Brand.TEXT_DIM);
-	/** Wraps rather than clips: event names are organiser-supplied and can be long. */
-	private final JTextArea headerLabel = new JTextArea();
 	/**
 	 * The board. Paints each region's perimeter itself, after its cells have drawn.
 	 *
@@ -94,12 +96,11 @@ class RsBingoPanel extends PluginPanel
 		/**
 		 * Height derived from the width this actually got, not from a constant.
 		 *
-		 * GRID_WIDTH assumes the panel's full 225px less padding and a scrollbar, but
-		 * the width handed out depends on whether that scrollbar is showing. Pinning
-		 * the grid to the assumption left it narrower than the wells beneath it, with
-		 * the shortfall showing as dead space down the right-hand side. GridLayout
-		 * already divides whatever width it is given; only the height has to follow,
-		 * or the cells stop being square.
+		 * GRID_WIDTH assumes a 225px panel, and the client gives it more. Pinning the
+		 * grid to the assumption left it narrower than the wells beneath it, with the
+		 * shortfall showing as dead space down the right-hand side. EvenGrid already
+		 * divides whatever width it is given; only the height has to follow, or the
+		 * cells stop being square.
 		 */
 		@Override
 		public Dimension getPreferredSize()
@@ -122,6 +123,8 @@ class RsBingoPanel extends PluginPanel
 	/** Board shape currently laid out, for the sizing above. 0 when empty. */
 	private int gridCols;
 	private int gridRows;
+	/** {@link #REGION_PAD}, on a board that has regions to outline. */
+	private int gridPad;
 
 	/** The square-cell height implied by a given grid width. */
 	private int gridHeightFor(int width)
@@ -130,9 +133,7 @@ class RsBingoPanel extends PluginPanel
 		{
 			return 0;
 		}
-		final int inner = width - (REGION_PAD * 2);
-		final int cell = Math.max(8, (inner - (gridCols - 1) * CELL_GAP) / gridCols);
-		return cell * gridRows + (gridRows - 1) * CELL_GAP + (REGION_PAD * 2);
+		return EvenGrid.heightFor(width - gridPad * 2, gridCols, gridRows, CELL_GAP) + gridPad * 2;
 	}
 
 	/** The board currently drawn in {@link #grid}, for its region painting. */
@@ -273,16 +274,6 @@ class RsBingoPanel extends PluginPanel
 		return region != null && !region.isEmpty()
 			&& region.equals(b.regionAt(row * cols + col + 1));
 	}
-	private final JLabel countdown = new JLabel();
-	/**
-	 * Shown next to the event name, but only when the site itself would show it —
-	 * plugin_board.php applies event.html's own hide/release rules before sending it,
-	 * so an event still withholding its codeword sends nothing and this stays hidden.
-	 */
-	private final JLabel codewordLabel = new JLabel();
-
-	/** Says why a board has no tiles on it, when that is deliberate. */
-	private final JLabel hiddenNotice = new JLabel();
 
 	/**
 	 * Everything below is rebuilt by {@link #buildUi()} on a theme change: these
@@ -290,7 +281,12 @@ class RsBingoPanel extends PluginPanel
 	 * rather than recoloured. The panel object itself never changes, which is what
 	 * keeps the sidebar open.
 	 */
+	private JPanel eventRow;
+	private JPanel teamRow;
+	private JPanel themeRow;
+	private SummaryCard summary;
 	private JLabel standingsHeading;
+	private JPanel standingsWell;
 	private JPanel standings;
 	private JLabel rosterHeading;
 	private JLabel pointsHeading;
@@ -298,7 +294,6 @@ class RsBingoPanel extends PluginPanel
 	private JPanel pointsBreakdown;
 	private JPanel rosterWell;
 	private JPanel roster;
-	private JLabel themeHeading;
 
 	/**
 	 * The collection log, listed under the board. The website arranges it around the
@@ -324,7 +319,6 @@ class RsBingoPanel extends PluginPanel
 	 * is set, because without one the plugin has no idea who is playing and the event
 	 * code in settings is the only way in.
 	 */
-	private JLabel eventHeading;
 	private final JComboBox<BoardModels.EventSummary> eventBox = new JComboBox<>();
 
 	/**
@@ -362,8 +356,6 @@ class RsBingoPanel extends PluginPanel
 	private BoardWindow popout;
 	/** Where the window was when last closed, so reopening it puts it back. Kept for the session. */
 	private Rectangle popoutBounds;
-	/** Holds the button that opens it; shown once a team's board is up. */
-	private JPanel popoutRow;
 
 	/**
 	 * @param siteUrl the address every request goes to. Always
@@ -373,7 +365,7 @@ class RsBingoPanel extends PluginPanel
 	RsBingoPanel(RsBingoApi api, TileImageCache images, RsBingoConfig config, String siteUrl,
 				 Runnable onEventCodeChanged, Consumer<String> onTeamSelected,
 				 Consumer<BoardModels.Theme> onThemeSelected, Consumer<String> onEventSelected,
-				 Consumer<BoardModels.Board> onBoardLoaded,
+				 Consumer<BoardModels.Board> onBoardLoaded, BiConsumer<String, String> onRemember,
 				 ScreenshotSource screenshots)
 	{
 		super(false);
@@ -386,6 +378,7 @@ class RsBingoPanel extends PluginPanel
 		this.onThemeSelected = onThemeSelected;
 		this.onEventSelected = onEventSelected;
 		this.onBoardLoaded = onBoardLoaded;
+		this.onRemember = onRemember;
 		this.screenshots = screenshots;
 
 		// Listeners are attached once, here. buildUi() runs again on every theme
@@ -438,6 +431,7 @@ class RsBingoPanel extends PluginPanel
 			}
 		});
 
+		showEventNames(eventBox);
 		buildUi();
 	}
 
@@ -454,80 +448,38 @@ class RsBingoPanel extends PluginPanel
 
 		setLayout(new BorderLayout());
 		setBackground(Brand.BG_TILE);
-		setBorder(BorderFactory.createEmptyBorder(6, Brand.PAD, 6, Brand.PAD));
+		// The scroll bar has the right-hand margin to itself, and the left is as wide, so
+		// everything in the panel shares one pair of edges.
+		setBorder(BorderFactory.createEmptyBorder(8, Brand.SCROLLBAR, 0, 0));
 
-		// ── controls ────────────────────────────────────────────────────────
-		final JPanel controls = new JPanel();
-		controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
-		controls.setBackground(Brand.BG_TILE);
-
+		// ── controls: they stay put while everything below them scrolls ─────
 		// Your own events first: this is the fastest way in when an account is linked.
-		eventHeading = Brand.sectionLabel("Event");
-		styleCombo(eventBox);
-		final boolean haveEvents = eventBox.getItemCount() > 0;
-		eventHeading.setVisible(haveEvents);
-		eventBox.setVisible(haveEvents);
+		eventRow = picker("Event", eventBox);
+		teamRow = picker("Team", teamBox);
+		themeRow = picker("Theme", themeBox);
+		showPickers();
+		statusLabel.setForeground(Brand.TEXT_MAIN);
+		statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 0, 2));
+		statusLabel.setVisible(!statusLabel.getText().isEmpty());
 
-		// Theme second: it is the one control that changes everything below it.
-		themeHeading = Brand.sectionLabel("Theme");
-		styleCombo(themeBox);
-		final boolean haveThemes = themeBox.getItemCount() > 0;
-		themeHeading.setVisible(haveThemes);
-		themeBox.setVisible(haveThemes);
-
-		final JLabel teamLabel = Brand.sectionLabel("Team");
-		styleCombo(teamBox);
-
-		headerLabel.setFont(Brand.bold(14f));
-		headerLabel.setForeground(Brand.TEXT_BRIGHT);
-		headerLabel.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
-		headerLabel.setLineWrap(true);
-		headerLabel.setWrapStyleWord(true);
-		headerLabel.setEditable(false);
-		headerLabel.setFocusable(false);
-		headerLabel.setOpaque(false);
-
-		statusLabel.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
-
-		countdown.setFont(FontManager.getRunescapeSmallFont());
-		countdown.setForeground(Brand.TEXT_MAIN);
-		countdown.setBorder(BorderFactory.createEmptyBorder(1, 0, 0, 0));
-
-		codewordLabel.setFont(FontManager.getRunescapeSmallFont());
-		codewordLabel.setForeground(Brand.ACCENT);
-		codewordLabel.setBorder(BorderFactory.createEmptyBorder(2, 0, 8, 0));
-
-		hiddenNotice.setFont(FontManager.getRunescapeSmallFont());
-		hiddenNotice.setForeground(Brand.TEXT_DIM);
-		hiddenNotice.setBorder(BorderFactory.createEmptyBorder(2, 0, 6, 0));
-
-		final JButton popoutButton = Brand.button("Open full board", Brand.TEXT_BRIGHT);
-		popoutButton.setFont(FontManager.getRunescapeSmallFont());
-		popoutButton.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-		popoutButton.setToolTipText("The board with the collection log around it, in a window of its own");
-		popoutButton.addActionListener(e -> openPopout());
-		popoutRow = new JPanel(new BorderLayout());
-		popoutRow.setOpaque(false);
-		popoutRow.setBorder(BorderFactory.createEmptyBorder(2, 0, 8, 0));
-		popoutRow.add(popoutButton, BorderLayout.WEST);
-		popoutRow.setVisible(current != null && current.team != null);
-
-		// BoxLayout lays children out around a shared alignment axis, so a mix of
-		// LEFT and the JComponent default (CENTRE) makes it reserve space on both
-		// sides and squeeze components. They all have to agree.
-		for (JComponent c : new JComponent[]{eventHeading, eventBox, themeHeading, themeBox,
-			teamLabel, teamBox, headerLabel, statusLabel, countdown, codewordLabel,
-			hiddenNotice, popoutRow})
+		final JPanel controls = new JPanel(new StackLayout(4));
+		controls.setBackground(Brand.BG_TILE);
+		controls.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, Brand.SCROLLBAR));
+		for (JComponent c : new JComponent[]{eventRow, teamRow, themeRow, statusLabel})
 		{
-			c.setAlignmentX(LEFT_ALIGNMENT);
 			controls.add(c);
 		}
+
+		summary = new SummaryCard(this::openPopout);
+		summary.show(current);
 
 		// ── board grid, then what the site shows around it ──────────────────
 		grid.setBackground(Brand.BG_TILE);
 
 		standingsHeading = Brand.sectionLabel("Standings");
+		standingsWell = Brand.well();
 		standings = Brand.section();
+		standingsWell.add(standings);
 		rosterHeading = Brand.sectionLabel("Team");
 		rosterWell = Brand.well();
 		roster = Brand.section();
@@ -543,17 +495,20 @@ class RsBingoPanel extends PluginPanel
 		clogHeader.setVisible(false);
 		clogContent.setVisible(false);
 
-		final JPanel boardCard = new JPanel();
-		boardCard.setLayout(new BoxLayout(boardCard, BoxLayout.Y_AXIS));
+		// Width first, then height: the board is as tall as its width makes it.
+		final JPanel boardCard = new JPanel(new StackLayout(0));
 		boardCard.setBackground(Brand.BG_TILE);
 
 		// The log goes straight under the board: on the site it surrounds the board,
 		// and under it is the nearest this width allows.
-		for (JComponent c : new JComponent[]{grid, clogHeader, clogContent, standingsHeading, standings,
+		for (JComponent c : new JComponent[]{summary, grid, clogHeader, clogContent, standingsHeading, standingsWell,
 			rosterHeading, rosterWell, pointsHeading, pointsWell})
 		{
-			c.setAlignmentX(LEFT_ALIGNMENT);
 			boardCard.add(c);
+			if (c == summary)
+			{
+				boardCard.add(Box.createVerticalStrut(6));
+			}
 		}
 
 		detail = new TileDetailPanel(images, config, siteUrl, submitter, this::closeTile);
@@ -573,6 +528,19 @@ class RsBingoPanel extends PluginPanel
 		add(deck, BorderLayout.CENTER);
 
 		cards.show(deck, CARD_BOARD);
+		if (current == null)
+		{
+			clearLists();
+		}
+	}
+
+	/** No event: no headings over empty boxes, and nothing of the last one's. */
+	private void clearLists()
+	{
+		buildStandings(new BoardModels.Board(), null);
+		buildRoster(null);
+		buildPoints(null);
+		buildClog(null);
 	}
 
 	/**
@@ -658,6 +626,50 @@ class RsBingoPanel extends PluginPanel
 		}
 	};
 
+	/**
+	 * What the pop-out asks of this panel. Its dropdowns are given these very lists, so a
+	 * pick in either place is a pick in both and is acted on once, by the listeners the
+	 * constructor puts on this panel's own.
+	 */
+	private final BoardWindow.Host popoutHost = new BoardWindow.Host()
+	{
+		@Override
+		public ComboBoxModel<BoardModels.EventSummary> events()
+		{
+			return eventBox.getModel();
+		}
+
+		@Override
+		public ComboBoxModel<BoardModels.TeamSummary> teams()
+		{
+			return teamBox.getModel();
+		}
+
+		@Override
+		public ComboBoxModel<BoardModels.Theme> themes()
+		{
+			return themeBox.getModel();
+		}
+
+		@Override
+		public void refresh()
+		{
+			refreshCurrentTeam();
+		}
+
+		@Override
+		public void remember(String key, String value)
+		{
+			onRemember.accept(key, value);
+		}
+
+		@Override
+		public void browse(String url)
+		{
+			LinkBrowser.browse(url);
+		}
+	};
+
 	/** The upload half of a submission, once the screenshot is in hand. */
 	private interface Upload
 	{
@@ -714,12 +726,75 @@ class RsBingoPanel extends PluginPanel
 		return current.codeword.trim();
 	}
 
-	private static void styleCombo(JComboBox<?> box)
+	/** A dropdown with its name beside it. */
+	private static JPanel picker(String name, JComboBox<?> box)
 	{
-		box.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-		box.setBackground(Brand.BG_WELL);
-		box.setForeground(Brand.TEXT_BRIGHT);
+		box.setPreferredSize(new Dimension(10, 24));
+		Brand.dropdown(box);
 		box.setFont(FontManager.getRunescapeSmallFont());
+		box.getAccessibleContext().setAccessibleName(name);
+
+		final JLabel label = new JLabel(name.toUpperCase());
+		label.setFont(FontManager.getRunescapeSmallFont());
+		label.setForeground(Brand.TEXT_DIM);
+		// One width for all of them, so the dropdowns line up.
+		label.setPreferredSize(new Dimension(36, 24));
+
+		final JPanel row = new JPanel(new BorderLayout(4, 0));
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 0));
+		row.add(label, BorderLayout.WEST);
+		row.add(box, BorderLayout.CENTER);
+		return row;
+	}
+
+	/** A dropdown with nothing in it is left out. */
+	private void showPickers()
+	{
+		eventRow.setVisible(eventBox.getItemCount() > 0);
+		teamRow.setVisible(teamBox.getItemCount() > 0);
+		themeRow.setVisible(themeBox.getItemCount() > 0);
+	}
+
+	/**
+	 * Events by name, with their codes in the tooltips. Beside the name there was no room
+	 * for one: it pushed the name into an ellipsis and was cut short itself. It is still
+	 * shown for events that share a name, which nothing else tells apart.
+	 */
+	static void showEventNames(JComboBox<BoardModels.EventSummary> box)
+	{
+		final javax.swing.ListCellRenderer<? super BoardModels.EventSummary> usual = box.getRenderer();
+		box.setRenderer((list, event, index, selected, focused) ->
+		{
+			final java.awt.Component c = usual.getListCellRendererComponent(list, event, index, selected, focused);
+			if (event != null && c instanceof JLabel)
+			{
+				((JLabel) c).setToolTipText("Event code: " + event.eventId);
+				if (event.name != null && !event.name.isEmpty() && !sharesItsName(box, event))
+				{
+					((JLabel) c).setText(event.name);
+				}
+			}
+			return c;
+		});
+		box.addItemListener(e ->
+		{
+			final BoardModels.EventSummary event = (BoardModels.EventSummary) box.getSelectedItem();
+			box.setToolTipText(event == null ? null : "Event code: " + event.eventId);
+		});
+	}
+
+	private static boolean sharesItsName(JComboBox<BoardModels.EventSummary> box, BoardModels.EventSummary event)
+	{
+		for (int i = 0; i < box.getItemCount(); i++)
+		{
+			final BoardModels.EventSummary other = box.getItemAt(i);
+			if (other != event && event.name.equals(other.name))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -763,13 +838,12 @@ class RsBingoPanel extends PluginPanel
 	static JScrollPane scrolling(JComponent content)
 	{
 		final JScrollPane sp = new JScrollPane(new VerticalContent(content),
-			ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+			ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS,
 			ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+		sp.setVerticalScrollBar(new SlimScrollBar());
 		sp.setBorder(BorderFactory.createEmptyBorder());
 		sp.getViewport().setBackground(Brand.BG_TILE);
 		sp.setBackground(Brand.BG_TILE);
-		sp.getVerticalScrollBar().setUnitIncrement(16);
-		sp.getVerticalScrollBar().setPreferredSize(new Dimension(8, 0));
 		return sp;
 	}
 
@@ -785,11 +859,26 @@ class RsBingoPanel extends PluginPanel
 	{
 		VerticalContent(JComponent view)
 		{
-			setLayout(new BorderLayout());
+			// Content keeps its natural height and scrolls, rather than being stretched
+			// down the panel.
+			setLayout(new StackLayout(0));
 			setBackground(Brand.BG_TILE);
-			// NORTH, so content keeps its natural height and scrolls rather than
-			// being stretched down the panel.
-			add(view, BorderLayout.NORTH);
+			add(view);
+		}
+
+		/**
+		 * The viewport asks how tall this is before giving it the width that decides it, and
+		 * the answer used to be for the last width it had. So it looks that up itself.
+		 */
+		@Override
+		public Dimension getPreferredSize()
+		{
+			final java.awt.Container viewport = getParent();
+			if (viewport != null && viewport.getWidth() > 0 && viewport.getWidth() != getWidth())
+			{
+				setSize(viewport.getWidth(), getHeight());
+			}
+			return super.getPreferredSize();
 		}
 
 		@Override
@@ -836,7 +925,22 @@ class RsBingoPanel extends PluginPanel
 
 	void setStatus(String text)
 	{
-		SwingUtilities.invokeLater(() -> Brand.setWrapped(statusLabel, text == null ? "" : text));
+		SwingUtilities.invokeLater(() ->
+		{
+			say(text);
+			if (popout != null)
+			{
+				popout.setStatus(text);
+			}
+		});
+	}
+
+	/** The panel's own line, without the pop-out's. */
+	private void say(String text)
+	{
+		Brand.setWrapped(statusLabel, text == null ? "" : text);
+		statusLabel.setVisible(text != null && !text.isEmpty());
+		revalidate();
 	}
 
 	/** Event summary + team list; selects a team and loads its board. */
@@ -848,8 +952,8 @@ class RsBingoPanel extends PluginPanel
 			openTilePos = null;
 			openClogItemId = null;
 			onBoardLoaded.accept(board);
-			headerLabel.setText(board.name == null ? "" : board.name);
-			Brand.setWrapped(statusLabel, board.teams.size() + (board.teams.size() == 1 ? " team" : " teams"));
+			// Only until its team's board is asked for, below, if it has a team at all.
+			say(board.teams.isEmpty() ? "This event has no teams yet." : "");
 
 			populating = true;
 			teamBox.removeAllItems();
@@ -866,12 +970,13 @@ class RsBingoPanel extends PluginPanel
 				teamBox.setSelectedItem(preferred);
 			}
 			populating = false;
+			showPickers();
 
 			buildStandings(board, preferred == null ? null : preferred.name);
 			buildRoster(preferred);
 			buildPoints(null);
 			buildClog(null);
-			applyCountdown(board);
+			summary.show(board);
 
 			clearGrid();
 			grid.revalidate();
@@ -891,7 +996,7 @@ class RsBingoPanel extends PluginPanel
 		standings.removeAll();
 		final boolean any = !board.teams.isEmpty();
 		standingsHeading.setVisible(any);
-		standings.setVisible(any);
+		standingsWell.setVisible(any);
 
 		int rank = 0;
 		for (BoardModels.TeamSummary team : board.teams)
@@ -903,9 +1008,14 @@ class RsBingoPanel extends PluginPanel
 				String.valueOf(team.points),
 				mine ? Brand.TEXT_BRIGHT : Brand.TEXT_DIM,
 				mine ? Brand.ACCENT : Brand.TEXT_MAIN,
-				mine ? Brand.BG_COMPLETED_WELL : Brand.BG_WELL));
-			standings.add(Box.createVerticalStrut(2));
+				mine ? picked() : null));
 		}
+	}
+
+	/** Behind the row that is yours: the team being viewed, and your own name on it. */
+	private static java.awt.Color picked()
+	{
+		return Brand.blend(Brand.BG_WELL, Brand.ACCENT, 0.28f);
 	}
 
 	/**
@@ -1004,7 +1114,10 @@ class RsBingoPanel extends PluginPanel
 			null);
 	}
 
-	/** Who is on the selected team, with the logged-in character marked. */
+	/**
+	 * Who is on the selected team: the logged-in character first, then everyone else two to
+	 * a row. One to a row, a clan's team ran to a thousand pixels and buried the points.
+	 */
 	private void buildRoster(BoardModels.TeamSummary team)
 	{
 		roster.removeAll();
@@ -1019,64 +1132,44 @@ class RsBingoPanel extends PluginPanel
 
 		rosterHeading.setText(("Team (" + team.players.size() + ")").toUpperCase());
 
+		final JPanel others = new JPanel(new GridLayout(0, 2, Brand.ROW_GAP, 0));
+		others.setOpaque(false);
+		others.setAlignmentX(LEFT_ALIGNMENT);
 		for (String player : team.players)
 		{
-			final boolean isMe = TeamChatIcons.sameName(localPlayer, player);
-
+			if (!TeamChatIcons.sameName(localPlayer, player))
+			{
+				others.add(name(player, Brand.TEXT_MAIN));
+				continue;
+			}
 			// Marked with a filled row rather than by colour alone. The accent is not
 			// reliably brighter than the body text: on Slate the text is near-white
 			// (#dcddde) and the accent is a mid blue (#7289da), so the highlighted
 			// name came out *dimmer* than everyone else's. A background reads as
 			// "this one" whatever hue a theme picks.
-			final JTextArea row = Brand.wrapping(FontManager.getRunescapeSmallFont(),
-				isMe ? Brand.TEXT_BRIGHT : Brand.TEXT_MAIN);
-			Brand.setWrapped(row, isMe ? (player + "  (you)") : player);
-
-			// Same padding on every row, so the highlighted one does not shift.
-			row.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
-			if (isMe)
-			{
-				row.setOpaque(true);
-				row.setBackground(Brand.blend(Brand.BG_WELL, Brand.ACCENT, 0.28f));
-			}
-			roster.add(row);
+			final JLabel you = name(player + "  (you)", Brand.TEXT_BRIGHT);
+			you.setOpaque(true);
+			you.setBackground(picked());
+			you.setMaximumSize(new Dimension(Integer.MAX_VALUE, you.getPreferredSize().height));
+			roster.add(you);
+			roster.add(Box.createVerticalStrut(2));
 		}
+		roster.add(others);
 	}
 
-	private void applyCountdown(BoardModels.Board board)
+	/** One name. Game names fit; anything longer an organiser typed is cut short, with the rest in the tooltip. */
+	private static JLabel name(String text, java.awt.Color colour)
 	{
-		final String text = Text.eventCountdown(board.startDate, board.endDate, java.time.Instant.now());
-		countdown.setVisible(text != null);
-		countdown.setText(text == null ? "" : text);
-
-		final boolean hasCodeword = board.codeword != null && !board.codeword.trim().isEmpty();
-		codewordLabel.setVisible(hasCodeword);
-		codewordLabel.setText(hasCodeword ? ("Codeword: " + board.codeword.trim()) : "");
-
-		applyHiddenNotice(board);
-	}
-
-	/**
-	 * Says a blank board is blank on purpose.
-	 *
-	 * An event can withhold tile names, artwork and checklists until shortly before
-	 * it starts. Left unexplained that looks exactly like a board that failed to
-	 * load, which is how it was first reported.
-	 */
-	private void applyHiddenNotice(BoardModels.Board board)
-	{
-		if (!board.hiddenTiles)
+		final JLabel l = new JLabel(text);
+		l.putClientProperty("html.disable", Boolean.TRUE);
+		l.setFont(FontManager.getRunescapeSmallFont());
+		l.setForeground(colour);
+		l.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 0));
+		if (text.length() > 14)
 		{
-			hiddenNotice.setVisible(false);
-			hiddenNotice.setText("");
-			return;
+			l.setToolTipText(Text.escape(text));
 		}
-
-		final String when = Text.untilRelease(board.tilesReleaseAt, java.time.Instant.now());
-		hiddenNotice.setVisible(true);
-		hiddenNotice.setText(when == null
-			? "Tiles hidden by the organiser"
-			: ("Tiles hidden - revealed in " + when));
+		return l;
 	}
 
 	private static BoardModels.TeamSummary teamNamed(BoardModels.Board board, String name)
@@ -1167,9 +1260,7 @@ class RsBingoPanel extends PluginPanel
 			}
 			populating = false;
 
-			final boolean any = eventBox.getItemCount() > 0;
-			eventHeading.setVisible(any);
-			eventBox.setVisible(any);
+			showPickers();
 			revalidate();
 			repaint();
 
@@ -1208,9 +1299,8 @@ class RsBingoPanel extends PluginPanel
 			}
 			populating = false;
 
-			final boolean any = themeBox.getItemCount() > 0;
-			themeHeading.setVisible(any);
-			themeBox.setVisible(any);
+			showPickers();
+			revalidate();
 		});
 	}
 
@@ -1284,32 +1374,8 @@ class RsBingoPanel extends PluginPanel
 			current = board;
 			onBoardLoaded.accept(board);
 
-			int pts = 0;
-			for (BoardModels.TeamSummary t : board.teams)
-			{
-				if (t.name != null && t.name.equals(board.team))
-				{
-					pts = t.points;
-					break;
-				}
-			}
-
-			int done = 0;
-			int placed = 0;
-			for (BoardModels.BoardTile t : board.board)
-			{
-				if (t.empty)
-				{
-					continue;
-				}
-				placed++;
-				if (t.done)
-				{
-					done++;
-				}
-			}
-			Brand.setWrapped(statusLabel, pts + " pts  ·  " + done + "/" + placed + " tiles");
-			applyCountdown(board);
+			say("");
+			summary.show(board);
 			buildStandings(board, board.team);
 			buildRoster(teamNamed(board, board.team));
 			buildPoints(board.points);
@@ -1320,30 +1386,26 @@ class RsBingoPanel extends PluginPanel
 
 			// Square cells at any board size.
 			//
-			// GridLayout ignores a child's preferred size and simply divides the space
-			// it is given, so a cell is only square if the panel's height matches what
-			// its width implies. That used to be left to chance: the cell size carried a
-			// 24px floor, and on a 9x9 board the floor made the grid want 240px of
-			// height inside 209px of width, which GridLayout resolved as 20x24 cells.
-			// Deriving the height from the width that will actually be used keeps every
-			// board square, at the cost of small cells on the largest ones — which is
-			// unavoidable in a 225px panel.
+			// The cells divide the width they are given, whatever they would prefer, and
+			// the height follows from it. A floor on their size used to make a 9x9 board
+			// want more height than its width gave it, and its cells came out 20x24.
+			// Small cells on the largest boards are unavoidable in a panel this narrow.
 			gridBoard = board;
 			gridCols = cols;
 			gridRows = rows;
 			grid.removeAll();
-			grid.setLayout(new GridLayout(0, cols, CELL_GAP, CELL_GAP));
-			// Room for a region outline on an edge tile, which sits outside the cell.
-			grid.setBorder(BorderFactory.createEmptyBorder(REGION_PAD, REGION_PAD, REGION_PAD, REGION_PAD));
+			grid.setLayout(new EvenGrid(cols, CELL_GAP));
+			// Room for a region outline on an edge tile, which sits outside the cell. A
+			// board without them goes right to the edges of the cards around it.
+			gridPad = board.hasRegions() ? REGION_PAD : 0;
+			grid.setBorder(BorderFactory.createEmptyBorder(gridPad, gridPad, gridPad, gridPad));
 			// Sizes come from the overrides on the field; setting them here would pin
 			// the grid to a width it may not be given.
 			grid.setPreferredSize(null);
 			grid.setMaximumSize(null);
 
-			// Only a hint for the cells' preferred size — GridLayout divides the real
-			// width among them regardless, which is what lets the grid stretch.
-			final int cell = Math.max(8,
-				((GRID_WIDTH - (REGION_PAD * 2)) - (cols - 1) * CELL_GAP) / cols);
+			// Only a hint for the cells' preferred size, which nothing holds them to.
+			final int cell = (int) EvenGrid.cell(GRID_WIDTH - gridPad * 2, cols, CELL_GAP);
 			for (BoardModels.BoardTile tile : board.board)
 			{
 				grid.add(new TileCell(tile, board, images, config, siteUrl, cell,
@@ -1381,7 +1443,6 @@ class RsBingoPanel extends PluginPanel
 				cards.show(deck, CARD_BOARD);
 			}
 
-			popoutRow.setVisible(board.team != null);
 			if (popout != null)
 			{
 				popout.showBoard(board);
@@ -1404,7 +1465,7 @@ class RsBingoPanel extends PluginPanel
 			return;
 		}
 
-		final BoardWindow window = new BoardWindow(images, config, siteUrl, submitter, this::refreshCurrentTeam);
+		final BoardWindow window = buildPopout();
 		window.addWindowListener(new java.awt.event.WindowAdapter()
 		{
 			@Override
@@ -1441,11 +1502,18 @@ class RsBingoPanel extends PluginPanel
 		}
 
 		popout = window;
+		window.setVisible(true);
+	}
+
+	/** The window as it opens, on the board being shown. Apart from opening it, so it can be drawn without. */
+	BoardWindow buildPopout()
+	{
+		final BoardWindow window = new BoardWindow(images, config, siteUrl, submitter, popoutHost);
 		if (current != null && current.team != null)
 		{
 			window.showBoard(current);
 		}
-		window.setVisible(true);
+		return window;
 	}
 
 	/** Close the pop-out, if open. For the plugin's shutdown and for a cleared event. */
@@ -1714,7 +1782,12 @@ class RsBingoPanel extends PluginPanel
 		{
 			return;
 		}
-		setStatus("Loading " + team + "…");
+		// Only said when what is showing is about to change: the minute's refresh would
+		// otherwise flash it, and nudge the board down and back, all evening.
+		if (current == null || !team.equals(current.team))
+		{
+			setStatus("Loading " + team + "…");
+		}
 		// Ask for the open tile's player breakdown in the same request. The server
 		// only sends it for this one tile, which is what keeps the response small.
 		// The side panel's open tile comes first; failing that, the pop-out's.
@@ -1759,18 +1832,18 @@ class RsBingoPanel extends PluginPanel
 			current = null;
 			openTilePos = null;
 			openClogItemId = null;
-			headerLabel.setText("");
+			summary.show(null);
 			populating = true;
 			teamBox.removeAllItems();
 			populating = false;
+			showPickers();
 			clearGrid();
-			buildClog(null);
+			clearLists();
 			grid.revalidate();
 			grid.repaint();
 			cards.show(deck, CARD_BOARD);
 
 			// No event, so nothing for the pop-out to show.
-			popoutRow.setVisible(false);
 			if (popout != null)
 			{
 				popout.dispose();

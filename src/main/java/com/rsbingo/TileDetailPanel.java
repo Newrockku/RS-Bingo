@@ -132,7 +132,7 @@ class TileDetailPanel extends JPanel
 
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(Brand.BG_TILE);
-		setBorder(BorderFactory.createEmptyBorder(6, Brand.PAD, 10, Brand.PAD));
+		setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
 
 		// Outlined in the accent rather than the border colour: this is the only way
 		// out of a tile, and against BG_WELL a border-coloured outline is nearly the

@@ -79,6 +79,13 @@ public class BoardModels
 		 */
 		public String codeword;
 
+		/**
+		 * What the organiser wrote under Description / Announcement in the event's
+		 * settings, which the website shows over its board. Null when there is nothing,
+		 * or from a server that predates it.
+		 */
+		public String announcement;
+
 		/** Only present when a team was requested. */
 		public String team;
 		public List<BoardTile> board = new ArrayList<>();
@@ -192,8 +199,8 @@ public class BoardModels
 		@Override
 		public String toString()
 		{
-			// The event dropdown renders this directly. The code is worth showing:
-			// it is what someone reads out to a teammate who has not linked an account.
+			// Name and code, which the dropdowns shorten (RsBingoPanel.showEventNames) and
+			// the panel compares to see whether its list has changed.
 			return (name == null || name.isEmpty() ? eventId : name) + "  (" + eventId + ")";
 		}
 	}

@@ -44,12 +44,18 @@ import okhttp3.Response;
 class TileImageCache
 {
 	/**
-	 * Nothing is drawn bigger than this, so nothing is kept bigger than this. Sized
-	 * for the largest consumer, which is the tile detail view's 165x110 box — not the
-	 * ~50px board cell. At 96 the detail view was handed art already reduced past the
-	 * size it needed and had no way to get it back.
+	 * What the side panel's art is kept at. Sized for its largest consumer, which is the
+	 * tile detail view's 165x110 box — not the ~50px board cell. At 96 the detail view
+	 * was handed art already reduced past the size it needed and had no way to get it
+	 * back.
 	 */
 	static final int MAX_DIM = 176;
+
+	/**
+	 * What the pop-out's art is kept at. Its tiles come out around 270px on a monitor
+	 * the board fills, and the side panel's copy looked soft stretched over them.
+	 */
+	static final int LARGE_DIM = 288;
 
 	/**
 	 * What collection-log icons are kept at. They draw at about 30px, and a log can
@@ -62,10 +68,10 @@ class TileImageCache
 	 * The cache is bounded by memory rather than by entry count. A count was fine
 	 * while every entry was tile art of roughly one size, but a collection log adds
 	 * hundreds of small icons: at a 120-entry cap a 259-item log evicted itself on
-	 * every refresh and refetched most of its pictures each minute. 16MB is the old
-	 * worst case (120 entries of 176px ARGB) and holds a board plus a full log.
+	 * every refresh and refetched most of its pictures each minute. 40MB holds an 8x8
+	 * board at both of the sizes above, a full log, and the items on the tiles.
 	 */
-	static final long MAX_BYTES = 16L * 1024 * 1024;
+	static final long MAX_BYTES = 40L * 1024 * 1024;
 
 	/** Access-ordered LRU, guarded by {@code this}: fetches complete on OkHttp's threads. */
 	private final LinkedHashMap<String, BufferedImage> cache = new LinkedHashMap<>(64, 0.75f, true);
@@ -115,7 +121,7 @@ class TileImageCache
 			return;
 		}
 
-		final int dim = Math.max(1, Math.min(MAX_DIM, maxDim));
+		final int dim = Math.max(1, Math.min(LARGE_DIM, maxDim));
 		final String key = dim == MAX_DIM ? url : (dim + "|" + url);
 
 		final BufferedImage hit = cached(key);

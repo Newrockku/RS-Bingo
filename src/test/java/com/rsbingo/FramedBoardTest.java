@@ -115,6 +115,146 @@ public class FramedBoardTest
 		assertTrue("board only " + grid.height + "px tall", grid.height >= 800 - 40);
 	}
 
+	/** The scroll pane laid out at a size, by hand: nothing here has a window to do it. */
+	private static BoardScroller scroller(FramedBoard f, BoardZoom zoom, int w, int h)
+	{
+		final BoardScroller s = new BoardScroller(f, zoom, z -> { });
+		s.setSize(w, h);
+		layout(s);
+		return s;
+	}
+
+	private static void layout(BoardScroller s)
+	{
+		s.doLayout();
+		s.getViewport().doLayout();
+		s.getViewport().getView().doLayout();
+	}
+
+	private static BoardModels.Board withoutLog()
+	{
+		final BoardModels.Board board = sample();
+		board.clog = null;
+		return board;
+	}
+
+	@Test
+	public void fillingTheWidthMakesTheTilesAsWideAsTheWindowAllows()
+	{
+		final BoardModels.Board board = withoutLog();
+		final FramedBoard f = framed(board, 10, 10);
+		final BoardScroller s = scroller(f, BoardZoom.WIDTH, 1700, 900);
+
+		final Rectangle grid = f.boardBounds();
+		final int bar = s.getVerticalScrollBar().getPreferredSize().width;
+		assertEquals("edge to edge but for the margins and the scroll bar", 1700 - bar - 28, grid.width, 1);
+		assertTrue("the rest is below", f.getHeight() > 900);
+		assertTrue(s.getVerticalScrollBar().isVisible());
+		assertFalse("nothing off to the side", s.getHorizontalScrollBar().isVisible());
+		assertEquals(100, f.showingPercent());
+	}
+
+	@Test
+	public void theWholeBoardNeedsNoScrolling()
+	{
+		for (BoardModels.Board board : new BoardModels.Board[]{sample(), withoutLog()})
+		{
+			for (int[] size : new int[][]{{640, 480}, {1700, 900}, {700, 1200}})
+			{
+				final FramedBoard f = framed(board, 10, 10);
+				final BoardScroller s = scroller(f, BoardZoom.WHOLE, size[0], size[1]);
+				assertFalse(s.getVerticalScrollBar().isVisible());
+				assertFalse(s.getHorizontalScrollBar().isVisible());
+				assertEquals(size[0], f.getWidth());
+				assertEquals(size[1], f.getHeight());
+				assertTrue(new Rectangle(0, 0, size[0], size[1]).contains(f.boardBounds()));
+			}
+		}
+	}
+
+	/**
+	 * Around the size where the board only just fits, a bar that narrowed the board
+	 * would remove the need for itself, and the window would flicker between the two.
+	 */
+	@Test
+	public void theScrollBarDoesNotChangeTheSize()
+	{
+		final FramedBoard f = framed(withoutLog(), 10, 10);
+		final BoardScroller s = scroller(f, BoardZoom.WIDTH, 900, 700);
+		final int width = f.boardBounds().width;
+		boolean with = false;
+		boolean without = false;
+		for (int h = 700; h <= 1100; h++)
+		{
+			s.setSize(900, h);
+			layout(s);
+			assertEquals("at " + h, width, f.boardBounds().width);
+			with |= s.getVerticalScrollBar().isVisible();
+			without |= !s.getVerticalScrollBar().isVisible();
+		}
+		assertTrue("covers both", with && without);
+	}
+
+	@Test
+	public void biggerThanTheWindowScrollsBothWaysAndSmallerSitsInTheMiddle()
+	{
+		final FramedBoard f = framed(withoutLog(), 10, 10);
+		final BoardScroller s = scroller(f, BoardZoom.parse("150"), 1000, 700);
+		assertTrue(s.getHorizontalScrollBar().isVisible());
+		assertTrue(s.getVerticalScrollBar().isVisible());
+		assertEquals(150, f.showingPercent());
+
+		f.setZoom(BoardZoom.parse("50"));
+		layout(s);
+		assertFalse(s.getHorizontalScrollBar().isVisible());
+		assertFalse(s.getVerticalScrollBar().isVisible());
+		final Rectangle grid = f.boardBounds();
+		assertEquals(grid.x, 1000 - grid.x - grid.width, 2);
+		assertEquals(grid.y, 700 - grid.y - grid.height, 2);
+	}
+
+	@Test
+	public void aRefreshKeepsYourPlace()
+	{
+		final BoardModels.Board board = withoutLog();
+		final FramedBoard f = framed(board, 10, 10);
+		final BoardScroller s = scroller(f, BoardZoom.WIDTH, 1700, 900);
+		s.moveTo(new java.awt.Point(0, 400));
+		assertEquals(400, s.getViewport().getViewPosition().y);
+
+		f.show(withoutLog());
+		layout(s);
+		assertEquals(400, s.getViewport().getViewPosition().y);
+	}
+
+	@Test
+	public void scrollingStopsAtTheEdges()
+	{
+		final FramedBoard f = framed(withoutLog(), 10, 10);
+		final BoardScroller s = scroller(f, BoardZoom.WIDTH, 1700, 900);
+		s.moveTo(new java.awt.Point(-50, 99999));
+		assertEquals(new java.awt.Point(0, f.getHeight() - s.getViewport().getExtentSize().height),
+			s.getViewport().getViewPosition());
+		s.moveTo(new java.awt.Point(0, -99999));
+		assertEquals(0, s.getViewport().getViewPosition().y);
+	}
+
+	@Test
+	public void aPlaceOnTheBoardSurvivesAChangeOfSize()
+	{
+		final FramedBoard f = framed(sample(), 10, 10);
+		final BoardScroller s = scroller(f, BoardZoom.WIDTH, 1700, 900);
+		// The board's own middle, as a share of everything around it.
+		final Rectangle before = f.boardBounds();
+		final java.awt.geom.Point2D place = f.shareAt(before.getCenterX(), before.getCenterY());
+
+		f.setZoom(BoardZoom.parse("200"));
+		layout(s);
+		final Rectangle after = f.boardBounds();
+		assertEquals(after.getCenterX(), f.pointAt(place).getX(), 2);
+		assertEquals(after.getCenterY(), f.pointAt(place).getY(), 2);
+	}
+
 	@Test
 	public void tilesAreSquareWithEvenGutters()
 	{
