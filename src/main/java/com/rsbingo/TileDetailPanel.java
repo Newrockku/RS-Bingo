@@ -217,8 +217,7 @@ class TileDetailPanel extends JPanel
 		submitAs.setForeground(Brand.TEXT_DIM);
 
 		submitBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
-		submitBox.setBackground(Brand.BG_WELL);
-		submitBox.setForeground(Brand.TEXT_BRIGHT);
+		Brand.dropdown(submitBox);
 		submitBox.setFont(FontManager.getRunescapeSmallFont());
 
 		submitButton.setFont(FontManager.getRunescapeSmallFont());

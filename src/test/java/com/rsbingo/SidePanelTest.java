@@ -185,6 +185,44 @@ public class SidePanelTest
 		}
 	}
 
+	/** A dropdown set up by hand keeps the client's grey arrow, in every theme. The one for submitting did. */
+	@Test
+	public void everyDropdownIsInTheThemesColours() throws Exception
+	{
+		show(board(""), 242);
+		for (int i = 0; i < 2; i++)
+		{
+			final List<JComboBox<?>> boxes = new ArrayList<>();
+			dropdowns(panel, boxes);
+			assertEquals("event, team, theme and the drop to submit", 4, boxes.size());
+			for (JComboBox<?> box : boxes)
+			{
+				final Object style = box.getClientProperty("FlatLaf.style");
+				assertTrue("left as the client draws it", style instanceof java.util.Map);
+				assertEquals(Brand.ACCENT, ((java.util.Map<?, ?>) style).get("buttonArrowColor"));
+				assertEquals(Brand.BG_WELL, ((java.util.Map<?, ?>) style).get("buttonBackground"));
+			}
+			panel.reskin();
+			settle(242);
+		}
+	}
+
+	/** The hidden ones too, which is what the submit box is until a tile is open. */
+	private static void dropdowns(Component in, List<JComboBox<?>> out)
+	{
+		if (in instanceof JComboBox)
+		{
+			out.add((JComboBox<?>) in);
+		}
+		else if (in instanceof Container)
+		{
+			for (Component c : ((Container) in).getComponents())
+			{
+				dropdowns(c, out);
+			}
+		}
+	}
+
 	@Test
 	public void tilesAreSquareToAPixelAndNeverTouch()
 	{
