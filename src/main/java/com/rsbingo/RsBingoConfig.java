@@ -43,16 +43,18 @@ public interface RsBingoConfig extends Config
 
 	/**
 	 * Links this client to a site account so the panel can list the events you are
-	 * in. Minted at /plugin_link.php while signed in with Discord.
+	 * in and change your preferences. Minted at /plugin_link.php while signed in with
+	 * Discord.
 	 *
-	 * Read-only and narrowly scoped by design: it lists your events and nothing
-	 * else. Optional — the plugin works without it, given an event code.
+	 * Narrowly scoped by design: it lists your events, reads and saves your own
+	 * preferences, and nothing else. Optional — the plugin works without it, given an
+	 * event code.
 	 */
 	@ConfigItem(
 		keyName = "accountToken",
 		name = "Account token",
-		description = "Paste from the site's Link RuneLite plugin page to list your events. "
-			+ "Optional; leave blank and enter event codes by hand.",
+		description = "Paste from the site's Link RuneLite plugin page to list your events "
+			+ "and change your preferences here. Optional; leave blank and enter event codes by hand.",
 		secret = true,
 		position = 1
 	)

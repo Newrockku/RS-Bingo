@@ -22,9 +22,12 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 /**
- * Fetches board state. Read-only: nothing here writes to the event, and no
- * credentials are sent — the event code alone is what grants a view, exactly as it
- * does for the website's board pages.
+ * Everything said to the site. A board needs no credentials: the event code alone is what
+ * grants a view, exactly as it does for the website's board pages. The account token goes
+ * only with the two things that are about the account: its events and its preferences.
+ *
+ * Two calls write: {@link #submitItem} and {@link #submitClogItem} file a drop for review,
+ * and {@link #savePreferences} changes the linked account's own preferences.
  */
 @Slf4j
 @Singleton
@@ -225,8 +228,98 @@ public class RsBingoApi
 		});
 	}
 
+	/** The linked account's preferences, and everything there is to rate. */
+	public void fetchPreferences(String baseUrl, String token,
+								 Consumer<Preferences.Page> onOk, Consumer<String> onError)
+	{
+		preferences(baseUrl, token, null, page ->
+		{
+			if (page.prefs == null || page.prefLevels.isEmpty())
+			{
+				onError.accept("Unexpected response from the site.");
+				return;
+			}
+			onOk.accept(page);
+		}, onError);
+	}
+
 	/**
-	 * File a submission. The plugin's only write.
+	 * Replaces the linked account's preferences.
+	 *
+	 * @param onOk given them as the site stored them
+	 */
+	public void savePreferences(String baseUrl, String token, Preferences prefs,
+								Consumer<Preferences> onOk, Consumer<String> onError)
+	{
+		// {"prefs": {...}}, the shape they arrive in.
+		final String json = gson.toJson(java.util.Collections.singletonMap("prefs", prefs));
+		preferences(baseUrl, token, RequestBody.create(MediaType.parse("application/json"), json), page ->
+		{
+			if (page.prefs == null)
+			{
+				onError.accept("Unexpected response from the site.");
+				return;
+			}
+			onOk.accept(page.prefs);
+		}, onError);
+	}
+
+	/** @param body what to save, or null to only ask. The token goes in a header, as for the events. */
+	private void preferences(String baseUrl, String token, RequestBody body,
+							 Consumer<Preferences.Page> onOk, Consumer<String> onError)
+	{
+		final HttpUrl url = HttpUrl.parse(trimTrailingSlash(baseUrl) + "/plugin_prefs.php");
+		if (url == null || token == null || token.trim().isEmpty())
+		{
+			onError.accept("Set your account token in the plugin settings.");
+			return;
+		}
+
+		final Request.Builder request = new Request.Builder().url(url).header("X-Bingo-Token", token.trim());
+		httpClient.newCall((body == null ? request.get() : request.post(body)).build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException e)
+			{
+				log.warn("rs-bingo preferences failed: {}", reason(e));
+				log.debug("rs-bingo preferences failed", e);
+				onError.accept(describe(e));
+			}
+
+			@Override
+			public void onResponse(Call call, Response response)
+			{
+				try (Response res = response)
+				{
+					final String text = res.body() == null ? "" : res.body().string();
+					if (!res.isSuccessful())
+					{
+						onError.accept(res.code() == 404 ? "The site has no preferences to change yet."
+							: messageFor(res.code(), text));
+						return;
+					}
+					final Preferences.Page page = gson.fromJson(text, Preferences.Page.class);
+					if (page == null)
+					{
+						onError.accept("Unexpected response from the site.");
+						return;
+					}
+					onOk.accept(page);
+				}
+				catch (JsonSyntaxException e)
+				{
+					onError.accept("Could not read the site's response.");
+				}
+				catch (IOException e)
+				{
+					onError.accept("Connection dropped. Try again.");
+				}
+			}
+		});
+	}
+
+	/**
+	 * File a submission.
 	 *
 	 * Authorised by roster membership: the server checks the named player is on the
 	 * named team of this event. No codeword or session is sent — see the note at the

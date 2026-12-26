@@ -454,6 +454,10 @@ public class RsBingoPlugin extends Plugin
 		if ("accountToken".equals(event.getKey()))
 		{
 			loadMyEvents();
+			if (panel != null)
+			{
+				panel.accountChanged();
+			}
 			return;
 		}
 

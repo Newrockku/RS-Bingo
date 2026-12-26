@@ -68,6 +68,8 @@ final class Brand
 	 * same gold as {@link #COMPLETED} in the default theme, but not in every theme.
 	 */
 	static Color BORDER_COMPLETED = new Color(0xD8A830);
+	/** --danger: a Never, among the levels in the preferences. */
+	static Color DANGER = new Color(0xFF4444);
 
 	/**
 	 * Repaints the palette from one of the site's themes.
@@ -96,6 +98,7 @@ final class Brand
 		COMPLETED = parse(vars.get("--text-completed"), COMPLETED);
 		BG_BODY = parse(vars.get("--bg-body"), BG_BODY);
 		BORDER_COMPLETED = parse(vars.get("--border-completed"), BORDER_COMPLETED);
+		DANGER = parse(vars.get("--danger"), DANGER);
 	}
 
 	/** The colour at this opacity, 0..1: CSS's {@code color-mix(in srgb, c N%, transparent)}. */

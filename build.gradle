@@ -86,6 +86,7 @@ tasks.register('preview', JavaExec) {
     systemProperty 'rs.theme', findProperty('theme') ?: ''
     systemProperty 'rs.player', findProperty('player') ?: ''
     systemProperty 'rs.token', findProperty('token') ?: ''
+    systemProperty 'rs.prefs', findProperty('prefs') ?: ''
     systemProperty 'rs.out', findProperty('out')
         ?: layout.buildDirectory.dir('preview').get().asFile.absolutePath
 }

@@ -82,7 +82,7 @@ RuneLite → Settings → **RS-Bingo**:
 
 | Setting | Meaning |
 | --- | --- |
-| Account token | Optional. From the site's dashboard; lists your events in the panel. |
+| Account token | Optional. From the site's dashboard; lists your events in the panel and lets you change your preferences there. |
 | Event code | The ID from the organiser, e.g. `NSM930`. Blank hides the board. |
 | Refresh (seconds) | Board re-fetch interval. `0` disables it; anything under 15 is floored to 15. |
 | Show tile images | Draw tile artwork. Off falls back to tier-graded colour fills. |
@@ -95,8 +95,8 @@ same way.
 
 ## How it talks to the site
 
-Everything comes from rs-bingo.com. Reads need only an event code; the last two are
-the exceptions described above.
+Everything comes from rs-bingo.com. A board needs only an event code. The two that are
+about an account need its token, and the last two file a submission.
 
 ```
 plugin_board.php?eventId=NSM930                            -> event info + team list
@@ -104,6 +104,7 @@ plugin_board.php?eventId=NSM930&team=The%20Dark%20Knights  -> the above + that b
 plugin_board.php?eventId=NSM930&team=...&tile=3            -> plus tile 3's player breakdown
 plugin_themes.php                                          -> the site's colour themes
 plugin_events.php   (X-Bingo-Token)                        -> the linked account's events
+plugin_prefs.php    (X-Bingo-Token)                        -> its preferences; POST replaces them
 submit_item.php     (source=plugin)                        -> file a submission
 submit_item.php     (source=plugin, clogItemId=...)        -> file a collection-log item
 ```
@@ -147,19 +148,37 @@ back out before printing "Log slots". Otherwise the item points would show twice
 
 ## Linking an account (optional)
 
-The panel can list the events you belong to instead of making you type codes. Sign
-in on the site, open **/plugin_link.php**, and paste the token into *Settings → RS
+The panel can list the events you belong to instead of making you type codes, and
+change your preferences (see below). Sign in on the site, open **/plugin_link.php**, and paste the token into *Settings → RS
 Bingo → Account token*.
 
 The token is deliberately **not** a session. It is a third signed type alongside
-`event` and `user`, it names only the user id, and `plugin_events.php` is the only
-endpoint that accepts it — `auth_sessionClaims()` stays cookie-only, so this cannot
+`event` and `user`, it names only the user id, and only `plugin_events.php` and
+`plugin_prefs.php` accept it — `auth_sessionClaims()` stays cookie-only, so this cannot
 become account access by being pasted somewhere else. Losing it reveals which events
-you are in; it cannot change one, submit as you, or sign you in. Rotate
+you are in and lets someone read or change your preferences; it cannot change an event,
+submit as you, or sign you in. Rotate
 `events/auth_secret.json` to revoke every token at once.
 
 Everything else works without it: an event code alone still views a board, and
 submitting is authorised by roster membership, not by this.
+
+### Preferences
+
+**My preferences** shows once a token is set. `PrefsPanel` is the same editor as the site's
+(`js/rec-prefs.js`) and the bot's `/bingo-preferences`: a level for each kind of content,
+one for any boss or skill that is different, whether teammates see what you love and like,
+and whether to suggest things you've never done. What there is to rate comes from the site,
+so a boss added there needs no plugin change.
+
+It is one object for as long as the plugin runs. The refresh timer and a theme change both
+leave it up, and ratings not saved yet survive them, going back to the board and opening it
+again. Changing the token drops them, since they belong to the last account.
+
+Saving replaces the whole set, so what is sent is what was loaded with the changes made to
+it, including anything the site no longer lists.
+
+## Scoring
 
 The response is already scored. The plugin does **no** scoring of its own, on
 purpose: those rules already exist five times over in this project (`score_lib.php`,

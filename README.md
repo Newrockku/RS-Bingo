@@ -38,8 +38,17 @@ up in an **Event** dropdown, so you don't have to type codes.
 2. Under **RuneLite plugin**, press **Copy**.
 3. Paste it into the plugin's **Account token** setting.
 
-The token can only list your events. It can't change an event, submit anything or sign in as you.
-If you ever want to cancel it, press **Generate new** on the dashboard and paste in the new one.
+The token can list your events, and see or change your preferences. It can't change an event, submit
+anything or sign in as you. If you ever want to cancel it, press **Generate new** on the dashboard
+and paste in the new one.
+
+### Optional: say what you like to do
+
+With your account linked, press **My preferences** to say what you love, like, dislike or won't do.
+Rate a whole kind of content, or open it and rate single bosses and skills. They sort the tiles
+suggested to you on rs-bingo.com and by the Discord bot, and it's the same set you can change in
+either of those. You also choose whether teammates see what you love and like, so you can find each
+other for group content. They never see what you dislike or won't do.
 
 ## The side panel
 
@@ -186,7 +195,7 @@ board change together.
 | Setting | What it does |
 | --- | --- |
 | **Event code** | The event to show. Filled in for you when you use the Event dropdown. |
-| **Account token** | Optional. Lists your events in the Event dropdown. |
+| **Account token** | Optional. Lists your events in the Event dropdown, and adds **My preferences**. |
 | **Refresh (seconds)** | How often the board updates. The fastest is every 15 seconds, and `0` turns it off. |
 | **Show tile images** | Turn this off to use less data. |
 | **Team icons in chat** | Team marks beside names in chat. |
@@ -198,7 +207,8 @@ board change together.
 The plugin only talks to rs-bingo.com.
 
 - **To show the board**, it sends the event code and which team and tile you're looking at.
-- **If you link your account**, it sends your token to get your list of events.
+- **If you link your account**, it sends your token to get your list of events, and to get your
+  preferences when you open them. They're only changed when you press **Save preferences**.
 - **When you press submit**, it sends a picture of your game window, your character's name, your team
   and the item. It never takes or sends a picture at any other time.
 - **When you click a website link**, your browser opens that page.

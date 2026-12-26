@@ -11,7 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
+import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.laf.RuneLiteLAF;
 import okhttp3.OkHttpClient;
@@ -29,7 +31,8 @@ import okhttp3.OkHttpClient;
  *   ./gradlew preview -Pevent=NSM930 -Pimages=false
  * </pre>
  *
- * Writes {@code board.png} and {@code tile.png} to {@code build/preview}.
+ * Writes {@code board.png} and {@code tile.png} to {@code build/preview}. With a token,
+ * {@code -Pprefs=raids} also writes {@code prefs.png}, with that kind unfolded.
  */
 public class PanelPreview
 {
@@ -204,6 +207,17 @@ public class PanelPreview
 
 		write(frame, panel, new File(out, "board.png"));
 
+		final String kind = property("rs.prefs", "");
+		if (!kind.isEmpty())
+		{
+			press(panel, JButton.class, b -> b.getText().startsWith("My preferences"));
+			Thread.sleep(1500);
+			press(panel, JLabel.class, l -> kind.equalsIgnoreCase(l.getText()));
+			Thread.sleep(250);
+			write(frame, panel, new File(out, "prefs.png"));
+			press(panel, JButton.class, b -> b.getText().startsWith("< Back"));
+		}
+
 		// The pop-out window at a given size, e.g. -Ppopout=1400x1000. Built here rather
 		// than through the panel's button so it is never shown on screen; with -Pclog,
 		// that item is hovered and opened in it as well.
@@ -269,6 +283,32 @@ public class PanelPreview
 		SwingUtilities.invokeAndWait(frame::dispose);
 		System.out.println("Wrote " + out.getAbsolutePath());
 		System.exit(0);
+	}
+
+	/** Presses the first of these on the panel: a button, or a label whose row is what listens. */
+	private static <T extends javax.swing.JComponent> void press(RsBingoPanel panel, Class<T> type,
+		java.util.function.Predicate<T> which) throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			for (T c : find(panel, type))
+			{
+				if (!which.test(c))
+				{
+					continue;
+				}
+				if (c instanceof JButton)
+				{
+					((JButton) c).doClick();
+					return;
+				}
+				final Component row = c.getMouseListeners().length > 0 ? c : c.getParent();
+				row.dispatchEvent(new MouseEvent(row, MouseEvent.MOUSE_PRESSED,
+					System.currentTimeMillis(), 0, 2, 2, 1, false));
+				return;
+			}
+			System.out.println("  nothing to press: " + type.getSimpleName());
+		});
 	}
 
 	/** Depth-first layout: validate() alone stops at containers already marked valid. */

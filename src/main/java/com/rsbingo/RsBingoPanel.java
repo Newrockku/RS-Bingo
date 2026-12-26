@@ -17,6 +17,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ComboBoxModel;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -41,6 +42,7 @@ class RsBingoPanel extends PluginPanel
 	private static final String CARD_BOARD = "board";
 	private static final String CARD_TILE = "tile";
 	private static final String CARD_CLOG = "clog";
+	private static final String CARD_PREFS = "prefs";
 
 	private static final int CELL_GAP = 3;
 	/** Panel width less this class's insets and the scrollbar. */
@@ -284,6 +286,8 @@ class RsBingoPanel extends PluginPanel
 	private JPanel eventRow;
 	private JPanel teamRow;
 	private JPanel themeRow;
+	/** Only there with an account linked: preferences belong to one. */
+	private JButton prefsButton;
 	private SummaryCard summary;
 	private JLabel standingsHeading;
 	private JPanel standingsWell;
@@ -335,6 +339,11 @@ class RsBingoPanel extends PluginPanel
 	private ClogItemPanel clogDetail;
 	private JScrollPane clogScroll;
 
+	/** Not rebuilt with the rest: see {@link PrefsPanel}. */
+	private final PrefsPanel prefs;
+	/** Whether they are showing. Whatever was open underneath stays open. */
+	private boolean prefsOpen;
+
 	private BoardModels.Board current;
 	/** Guards the team dropdown's listener while we repopulate it. */
 	private boolean populating;
@@ -381,6 +390,21 @@ class RsBingoPanel extends PluginPanel
 		this.onRemember = onRemember;
 		this.screenshots = screenshots;
 
+		this.prefs = new PrefsPanel(new PrefsPanel.Account()
+		{
+			@Override
+			public void load(Consumer<Preferences.Page> onOk, Consumer<String> onError)
+			{
+				api.fetchPreferences(siteUrl, config.accountToken(), onOk, onError);
+			}
+
+			@Override
+			public void save(Preferences changed, Consumer<Preferences> onOk, Consumer<String> onError)
+			{
+				api.savePreferences(siteUrl, config.accountToken(), changed, onOk, onError);
+			}
+		}, this::closePrefs, this::namePrefsButton);
+
 		// Listeners are attached once, here. buildUi() runs again on every theme
 		// change and must not add a second copy of any of them.
 		teamBox.addActionListener(e ->
@@ -396,6 +420,7 @@ class RsBingoPanel extends PluginPanel
 				// happened to be open for the previous team.
 				openTilePos = null;
 				openClogItemId = null;
+				closePrefs();
 				onTeamSelected.accept(sel.name);
 				loadTeam(sel.name);
 			}
@@ -414,6 +439,7 @@ class RsBingoPanel extends PluginPanel
 				// preferredTeam() falls back to the player's own team or the leader.
 				openTilePos = null;
 				openClogItemId = null;
+				closePrefs();
 				onEventSelected.accept(sel.eventId);
 			}
 		});
@@ -458,6 +484,13 @@ class RsBingoPanel extends PluginPanel
 		teamRow = picker("Team", teamBox);
 		themeRow = picker("Theme", themeBox);
 		showPickers();
+		prefsButton = Brand.button("", Brand.TEXT_BRIGHT);
+		prefsButton.setFont(FontManager.getRunescapeSmallFont());
+		prefsButton.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+		prefsButton.setToolTipText("What you love, like or won't do, for the tiles suggested to you");
+		prefsButton.addActionListener(e -> openPrefs());
+		prefsButton.setVisible(linked());
+		namePrefsButton();
 		statusLabel.setForeground(Brand.TEXT_MAIN);
 		statusLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 0, 2));
 		statusLabel.setVisible(!statusLabel.getText().isEmpty());
@@ -465,7 +498,7 @@ class RsBingoPanel extends PluginPanel
 		final JPanel controls = new JPanel(new StackLayout(4));
 		controls.setBackground(Brand.BG_TILE);
 		controls.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, Brand.SCROLLBAR));
-		for (JComponent c : new JComponent[]{eventRow, teamRow, themeRow, statusLabel})
+		for (JComponent c : new JComponent[]{eventRow, teamRow, themeRow, prefsButton, statusLabel})
 		{
 			controls.add(c);
 		}
@@ -523,15 +556,64 @@ class RsBingoPanel extends PluginPanel
 		deck.add(scrolling(boardCard), CARD_BOARD);
 		deck.add(detailScroll, CARD_TILE);
 		deck.add(clogScroll, CARD_CLOG);
+		prefs.redraw();
+		deck.add(prefs, CARD_PREFS);
 
 		add(controls, BorderLayout.NORTH);
 		add(deck, BorderLayout.CENTER);
 
-		cards.show(deck, CARD_BOARD);
+		showCard(CARD_BOARD);
 		if (current == null)
 		{
 			clearLists();
 		}
+	}
+
+	/** Puts a card up, unless the preferences are: a refresh must not take someone away from those. */
+	private void showCard(String card)
+	{
+		cards.show(deck, prefsOpen ? CARD_PREFS : card);
+	}
+
+	private void openPrefs()
+	{
+		prefsOpen = true;
+		showCard(CARD_PREFS);
+		prefs.load();
+	}
+
+	/** Back to what was there before. Ratings not saved yet are kept for next time. */
+	private void closePrefs()
+	{
+		prefsOpen = false;
+		showCard(openTilePos != null ? CARD_TILE : openClogItemId != null ? CARD_CLOG : CARD_BOARD);
+	}
+
+	/** The button that opens them, which says when some are waiting to be saved. */
+	private void namePrefsButton()
+	{
+		prefsButton.setText(prefs.unsaved() ? "My preferences (not saved)" : "My preferences");
+	}
+
+	private boolean linked()
+	{
+		return config.accountToken() != null && !config.accountToken().trim().isEmpty();
+	}
+
+	/** The account token was set, replaced or taken out. */
+	void accountChanged()
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			prefs.forget();
+			prefsButton.setVisible(linked());
+			if (prefsOpen)
+			{
+				closePrefs();
+			}
+			revalidate();
+			repaint();
+		});
 	}
 
 	/** No event: no headings over empty boxes, and nothing of the last one's. */
@@ -981,7 +1063,7 @@ class RsBingoPanel extends PluginPanel
 			clearGrid();
 			grid.revalidate();
 			grid.repaint();
-			cards.show(deck, CARD_BOARD);
+			showCard(CARD_BOARD);
 
 			if (preferred != null && preferred.name != null)
 			{
@@ -1427,20 +1509,20 @@ class RsBingoPanel extends PluginPanel
 				// already up so this changes nothing, but a theme change rebuilds the
 				// deck from scratch and it comes back showing the board — the detail
 				// was being updated behind a grid the reader had not asked for.
-				cards.show(deck, CARD_TILE);
+				showCard(CARD_TILE);
 			}
 			else if (openItem != null)
 			{
 				openTilePos = null;
 				clogDetail.show(openItem, board.clog.groupOf(openClogItemId), board);
-				cards.show(deck, CARD_CLOG);
+				showCard(CARD_CLOG);
 			}
 			else
 			{
 				// Also where an item removed by the organiser while open lands.
 				openTilePos = null;
 				openClogItemId = null;
-				cards.show(deck, CARD_BOARD);
+				showCard(CARD_BOARD);
 			}
 
 			if (popout != null)
@@ -1652,7 +1734,7 @@ class RsBingoPanel extends PluginPanel
 
 	/** A small triangle, pointing down while the section is open. Drawn, because the
 	 *  RuneScape fonts carry no arrow glyphs. */
-	private static class FoldArrow implements javax.swing.Icon
+	static class FoldArrow implements javax.swing.Icon
 	{
 		private final boolean open;
 
@@ -1724,7 +1806,7 @@ class RsBingoPanel extends PluginPanel
 		openTilePos = tile.pos;
 		openClogItemId = null;
 		detail.show(tile, board);
-		cards.show(deck, CARD_TILE);
+		showCard(CARD_TILE);
 
 		// A newly opened tile starts at its title, not wherever the last one was left.
 		// Deferred so it runs after the swapped-in card has been laid out.
@@ -1742,7 +1824,7 @@ class RsBingoPanel extends PluginPanel
 	private void closeTile()
 	{
 		openTilePos = null;
-		cards.show(deck, CARD_BOARD);
+		showCard(CARD_BOARD);
 	}
 
 	/**
@@ -1763,7 +1845,7 @@ class RsBingoPanel extends PluginPanel
 		openTilePos = null;
 		openClogItemId = itemId;
 		clogDetail.show(item, board.clog.groupOf(itemId), board);
-		cards.show(deck, CARD_CLOG);
+		showCard(CARD_CLOG);
 		SwingUtilities.invokeLater(() -> clogScroll.getVerticalScrollBar().setValue(0));
 	}
 
@@ -1772,7 +1854,7 @@ class RsBingoPanel extends PluginPanel
 	private void closeClogItem()
 	{
 		openClogItemId = null;
-		cards.show(deck, CARD_BOARD);
+		showCard(CARD_BOARD);
 	}
 
 	private void loadTeam(String team)
@@ -1841,7 +1923,7 @@ class RsBingoPanel extends PluginPanel
 			clearLists();
 			grid.revalidate();
 			grid.repaint();
-			cards.show(deck, CARD_BOARD);
+			showCard(CARD_BOARD);
 
 			// No event, so nothing for the pop-out to show.
 			if (popout != null)
