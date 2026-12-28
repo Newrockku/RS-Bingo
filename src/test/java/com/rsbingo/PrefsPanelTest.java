@@ -377,6 +377,34 @@ public class PrefsPanelTest
 		}
 	}
 
+	/** The way back and Save are both on screen however far down the list is scrolled. */
+	@Test
+	public void backAndSaveStayPutWhileTheListScrolls() throws Exception
+	{
+		loaded();
+		unfold(prefs, "Raids");
+		SwingUtilities.invokeAndWait(() ->
+		{
+			prefs.setSize(226, 260);
+			layout(prefs);
+			layout(prefs);
+			final javax.swing.JScrollPane list = find(prefs, javax.swing.JScrollPane.class).get(0);
+			final javax.swing.JScrollBar bar = list.getVerticalScrollBar();
+			for (int at : new int[]{0, bar.getMaximum()})
+			{
+				bar.setValue(at);
+				for (String name : new String[]{"< Back", "Save"})
+				{
+					final JButton b = button(prefs, name);
+					final java.awt.Rectangle where = SwingUtilities.convertRectangle(b.getParent(), b.getBounds(), prefs);
+					assertTrue(name + " at " + at + ": " + where, new java.awt.Rectangle(prefs.getSize()).contains(where));
+					assertFalse(name + " covers the list", where.intersects(list.getBounds()));
+				}
+			}
+			assertTrue("the list did scroll", bar.getValue() > 0);
+		});
+	}
+
 	// ── in the side panel ──
 
 	private static BoardModels.Board board()

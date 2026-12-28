@@ -182,13 +182,17 @@ class PrefsPanel extends JPanel
 		removeAll();
 		setBackground(Brand.BG_TILE);
 
-		final JPanel body = new JPanel(new StackLayout(6));
-		body.setBackground(Brand.BG_TILE);
+		// Outside what scrolls, as Save is, so the way back is in reach from anywhere in the list.
 		final JButton back = Brand.button("< Back to board", Brand.TEXT_BRIGHT);
 		back.setFont(Brand.bold(14f));
 		back.addActionListener(e -> onBack.run());
-		body.add(back);
+		final JPanel top = new JPanel(new StackLayout(0));
+		top.setBackground(Brand.BG_TILE);
+		top.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, Brand.SCROLLBAR));
+		top.add(back);
 
+		final JPanel body = new JPanel(new StackLayout(6));
+		body.setBackground(Brand.BG_TILE);
 		body.add(words("Your preferences", Brand.bold(16f), Brand.TEXT_BRIGHT));
 
 		if (page != null)
@@ -221,6 +225,7 @@ class PrefsPanel extends JPanel
 
 		final int at = scroll == null ? 0 : scroll.getVerticalScrollBar().getValue();
 		scroll = RsBingoPanel.scrolling(body);
+		add(top, BorderLayout.NORTH);
 		add(scroll, BorderLayout.CENTER);
 		add(foot, BorderLayout.SOUTH);
 		say(note);
