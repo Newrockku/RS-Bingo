@@ -123,7 +123,7 @@ class TileDetailPanel extends JPanel
 	private final JPanel checklistWell = Brand.well();
 
 	TileDetailPanel(TileImageCache images, RsBingoConfig config, String siteUrl,
-					Submitter submitter, Runnable onBack)
+					Submitter submitter)
 	{
 		this.images = images;
 		this.config = config;
@@ -133,15 +133,6 @@ class TileDetailPanel extends JPanel
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(Brand.BG_TILE);
 		setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
-
-		// Outlined in the accent rather than the border colour: this is the only way
-		// out of a tile, and against BG_WELL a border-coloured outline is nearly the
-		// same value as the panel behind it, so the control read as a caption strip
-		// rather than something to press.
-		final JButton back = Brand.button("< Back to board", Brand.TEXT_BRIGHT);
-		back.setFont(Brand.bold(14f));
-		back.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
-		back.addActionListener(e -> onBack.run());
 
 		// The artwork is the tile's identity — the site centres it and gives it room.
 		imageLabel.setHorizontalAlignment(SwingConstants.CENTER);
@@ -169,7 +160,7 @@ class TileDetailPanel extends JPanel
 
 		description = Brand.wrapping(FontManager.getRunescapeSmallFont(), Brand.TEXT_MAIN);
 
-		for (Component c : new Component[]{back, title, status, meta,
+		for (Component c : new Component[]{title, status, meta,
 			progress, tierLine, description, checklist})
 		{
 			((JComponent) c).setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -180,10 +171,9 @@ class TileDetailPanel extends JPanel
 		xpWell.add(Brand.centered(xpGoal));
 		checklistWell.add(checklist);
 
-		add(back);
-		// The title sat directly against the button, which made the two read as one
+		// More room under the way back: with the title against it, the two read as one
 		// block instead of a control and a heading.
-		add(Box.createVerticalStrut(12));
+		add(Box.createVerticalStrut(6));
 		add(title);
 		add(Brand.centered(imageLabel));
 		add(Brand.centered(status));

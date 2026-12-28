@@ -72,7 +72,7 @@ class ClogItemPanel extends JPanel
 	 *                   set's cells is clicked
 	 */
 	ClogItemPanel(TileImageCache images, RsBingoConfig config, String siteUrl,
-				  TileDetailPanel.Submitter submitter, Runnable onBack, Consumer<String> onOpenItem)
+				  TileDetailPanel.Submitter submitter, Consumer<String> onOpenItem)
 	{
 		this.images = images;
 		this.config = config;
@@ -83,12 +83,6 @@ class ClogItemPanel extends JPanel
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBackground(Brand.BG_TILE);
 		setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
-
-		final JButton back = Brand.button("< Back to board", Brand.TEXT_BRIGHT);
-		back.setFont(Brand.bold(14f));
-		back.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
-		back.setAlignmentX(Component.LEFT_ALIGNMENT);
-		back.addActionListener(e -> onBack.run());
 
 		title = TileDetailPanel.centeredPane(Brand.bold(15f), Brand.TEXT_BRIGHT);
 
@@ -117,8 +111,7 @@ class ClogItemPanel extends JPanel
 			submitWell.add(c);
 		}
 
-		add(back);
-		add(Box.createVerticalStrut(12));
+		add(Box.createVerticalStrut(6));
 		add(title);
 		add(Brand.centered(setName));
 		add(Brand.centered(imageLabel));

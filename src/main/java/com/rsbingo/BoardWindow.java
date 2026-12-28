@@ -206,9 +206,9 @@ class BoardWindow extends JFrame
 		});
 
 		// ── right: whatever was clicked, at the side panel's own width ──────
-		tileDetail = new TileDetailPanel(images, config, siteUrl, submitter, this::closeDetail);
+		tileDetail = new TileDetailPanel(images, config, siteUrl, submitter);
 		tileScroll = RsBingoPanel.scrolling(tileDetail);
-		itemDetail = new ClogItemPanel(images, config, siteUrl, submitter, this::closeDetail, this::openItem);
+		itemDetail = new ClogItemPanel(images, config, siteUrl, submitter, this::openItem);
 		itemScroll = RsBingoPanel.scrolling(itemDetail);
 
 		hint = Brand.wrapping(FontManager.getRunescapeSmallFont(), Brand.TEXT_DIM);
@@ -227,8 +227,8 @@ class BoardWindow extends JFrame
 		side.setPreferredSize(new Dimension(Brand.PANEL_WIDTH - Brand.SCROLLBAR * 2 + pad * 2, 0));
 		side.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad - Brand.SCROLLBAR));
 		side.add(hintCard, CARD_HINT);
-		side.add(tileScroll, CARD_TILE);
-		side.add(itemScroll, CARD_CLOG);
+		side.add(RsBingoPanel.underBack(this::closeDetail, tileScroll), CARD_TILE);
+		side.add(RsBingoPanel.underBack(this::closeDetail, itemScroll), CARD_CLOG);
 
 		// A card like the header's: its right edge under theirs, its top level with the
 		// first row of tiles, and clear of the scroll bar beside it.

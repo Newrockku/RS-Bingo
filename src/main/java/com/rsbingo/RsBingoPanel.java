@@ -544,9 +544,9 @@ class RsBingoPanel extends PluginPanel
 			}
 		}
 
-		detail = new TileDetailPanel(images, config, siteUrl, submitter, this::closeTile);
+		detail = new TileDetailPanel(images, config, siteUrl, submitter);
 		detailScroll = scrolling(detail);
-		clogDetail = new ClogItemPanel(images, config, siteUrl, submitter, this::closeClogItem, this::openClogItem);
+		clogDetail = new ClogItemPanel(images, config, siteUrl, submitter, this::openClogItem);
 		clogScroll = scrolling(clogDetail);
 
 		deck = new JPanel(cards);
@@ -554,8 +554,8 @@ class RsBingoPanel extends PluginPanel
 		// Every card scrolls: a 7x7 board and a long item checklist each outrun the
 		// panel's height, and PluginPanel(false) provides no scrolling of its own.
 		deck.add(scrolling(boardCard), CARD_BOARD);
-		deck.add(detailScroll, CARD_TILE);
-		deck.add(clogScroll, CARD_CLOG);
+		deck.add(underBack(this::closeTile, detailScroll), CARD_TILE);
+		deck.add(underBack(this::closeClogItem, clogScroll), CARD_CLOG);
 		prefs.redraw();
 		deck.add(prefs, CARD_PREFS);
 
@@ -927,6 +927,38 @@ class RsBingoPanel extends PluginPanel
 		sp.getViewport().setBackground(Brand.BG_TILE);
 		sp.setBackground(Brand.BG_TILE);
 		return sp;
+	}
+
+	/**
+	 * The way back to the board, to go above a list that scrolls so it is in reach from
+	 * anywhere in it.
+	 *
+	 * Outlined in the accent rather than the border colour: it is the only way out, and
+	 * against BG_WELL a border-coloured outline is nearly the same value as the panel behind
+	 * it, so the control read as a caption strip rather than something to press.
+	 */
+	static JPanel backRow(Runnable onBack)
+	{
+		final JButton back = Brand.button("< Back to board", Brand.TEXT_BRIGHT);
+		back.setFont(Brand.bold(14f));
+		back.addActionListener(e -> onBack.run());
+
+		final JPanel row = new JPanel(new StackLayout(0));
+		row.setBackground(Brand.BG_TILE);
+		// In line with what scrolls, which stops short of its scroll bar.
+		row.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, Brand.SCROLLBAR));
+		row.add(back);
+		return row;
+	}
+
+	/** Something that scrolls, under a way back that does not. */
+	static JPanel underBack(Runnable onBack, JScrollPane scroll)
+	{
+		final JPanel view = new JPanel(new BorderLayout());
+		view.setBackground(Brand.BG_TILE);
+		view.add(backRow(onBack), BorderLayout.NORTH);
+		view.add(scroll, BorderLayout.CENTER);
+		return view;
 	}
 
 	/**
